@@ -18,6 +18,7 @@
   "status_buttons_unknown": "已停止：無法辨識祭祀按鈕",
   "status_window_gone": "已停止：遊戲視窗已不存在",
   "status_mouse_moved": "已取消：滑鼠已移動",
+  "status_rewards_changed": "已停止：獎勵已變更，請再按一次 {button}",
   "dump_writing": "寫入中...",
   "note_no_window": "沒有開啟的恩賜之物視窗。",
   "note_no_hourglass": "找不到暫緩沙漏（必須手動開啟暫緩模式）。",

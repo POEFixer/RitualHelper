@@ -28,7 +28,7 @@
 POEFIXER_PLUGIN_INFO(
     "RitualHelper",
     "Ritual Helper",
-    "1.6.0",
+    "1.6.1",
     "Omer Faruk ARPA, POEFixer",
     "Highlights the Ritual rewards you want in the Favours window, shows their prices and defers them all with one click.")
 
@@ -185,6 +185,9 @@ void RitualHelperPlugin::TickSequence(int64_t nowMs) {
         v.windowOpen = snap->windowOpen;
         v.scanAgeMs = nowMs - snap->takenMs;
         v.buttonPollSeq = snap->buttonPollSeq;
+        v.buttonPolledMs = snap->buttonPolledMs;
+        v.windowReadMs = snap->windowReadMs;
+        v.planIntact = PlanStillHolds(m_plan, snap->window);
         v.bottom = snap->bottom;
         v.bottomRect = snap->bottomRect;
     }
@@ -237,6 +240,8 @@ void RitualHelperPlugin::StartDefer(const ScanSnapshot& snapRef, int64_t nowMs) 
         m_noticeUntil = nowMs + 4000;
         return;
     }
+    // Without the hourglass only a defer mode switched on by hand can be used; the sequence
+    // reads the button again after this press either way (DeferSequence, Phase::Decide).
     const bool already = snap->bottom == BottomMode::DeferItem;
     if (!already && !snap->toggleFound) {
         // The button's word is a key: the notice is worded when drawn (it may outlive a
@@ -248,11 +253,15 @@ void RitualHelperPlugin::StartDefer(const ScanSnapshot& snapRef, int64_t nowMs) 
 
     std::vector<ScreenRect> rects;
     rects.reserve(order.size());
-    for (const DeferMatch* m : order) rects.push_back(snap->window.rewards[m->reward].rect);
+    m_plan.clear();
+    for (const DeferMatch* m : order) {
+        rects.push_back(snap->window.rewards[m->reward].rect);
+        m_plan.push_back(PlanOf(snap->window.rewards[m->reward]));
+    }
     m_input.SetGameWindow(ctx()->Game.GetGameWindow());
     m_scanner.SetFastPoll(true);
     m_notice = {};
-    m_sequence.Start(nowMs, already, snap->toggleRect, std::move(rects), m_settings.clickPauseMs, m_input);
+    m_sequence.Start(nowMs, snap->toggleFound, snap->toggleRect, std::move(rects), m_settings.clickPauseMs, m_input);
 }
 
 void RitualHelperPlugin::DrawUI() {

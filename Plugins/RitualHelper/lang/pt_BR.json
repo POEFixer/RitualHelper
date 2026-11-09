@@ -18,6 +18,7 @@
   "status_buttons_unknown": "Parado: os botões do Ritual não foram reconhecidos",
   "status_window_gone": "Parado: a janela do jogo desapareceu",
   "status_mouse_moved": "Cancelado: o mouse se moveu",
+  "status_rewards_changed": "Parado: as recompensas mudaram, pressione {button} de novo",
   "dump_writing": "Gravando...",
   "note_no_window": "Nenhuma janela de Favores aberta.",
   "note_no_hourglass": "O relógio de areia de adiamento não foi encontrado (o modo de adiamento precisa ser ativado manualmente).",

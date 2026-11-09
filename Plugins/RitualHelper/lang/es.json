@@ -18,6 +18,7 @@
   "status_buttons_unknown": "Detenido: no se reconocen los botones del ritual",
   "status_window_gone": "Detenido: la ventana del juego ya no existe",
   "status_mouse_moved": "Cancelado: el ratón se movió",
+  "status_rewards_changed": "Detenido: las recompensas cambiaron, pulsa {button} de nuevo",
   "dump_writing": "Escribiendo...",
   "note_no_window": "No hay ninguna ventana de Favores abierta.",
   "note_no_hourglass": "No se encontró el reloj de arena de reserva (el modo reserva debe activarse a mano).",

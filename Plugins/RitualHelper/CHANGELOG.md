@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.6.1
+
+- The defer hourglass is found at every screen size: it was missed at 1080p, 2160p and most other sizes, so DEFER asked to switch defer mode on by hand. DEFER switches it on by itself again.
+- With POEFixer 365 or later the Favours window's buttons are found by the game's own element names, the same in every game language.
+- DEFER checks defer mode again right after you press it: when defer mode was switched on by hand and went off at the press, DEFER switches it back on before clicking a reward (or stops without clicking one when the hourglass is not found). This fixes "Stopped: defer mode turned off".
+- The DEFER button is never drawn over the game's hourglass or the reroll button; a long label at a large font size is drawn smaller.
+- DEFER clicks nothing when the rewards changed around the press (a reroll or a refresh from the server) and asks you to press it again, instead of clicking where other rewards now are.
+- A deferral that worked no longer ends with "Stopped: defer mode turned off" when the game leaves defer mode right after the confirming click.
+- Safer clicking: a reward or the confirming button is clicked only right after the window was read again, so a refresh from the server that ends defer mode is seen before the click.
+- The discovery dump lists each element's control name and the window's buttons found by name.
+
 ## 1.6.0
 
 - Built with the current plugin SDK: a controller that is not XInput reports no port (-1) even when ready.

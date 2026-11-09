@@ -18,6 +18,7 @@
   "status_buttons_unknown": "Stopped: the ritual buttons are not recognised",
   "status_window_gone": "Stopped: the game window is gone",
   "status_mouse_moved": "Cancelled: the mouse moved",
+  "status_rewards_changed": "Stopped: the rewards changed, press {button} again",
   "dump_writing": "Writing...",
   "note_no_window": "No Favours window open.",
   "note_no_hourglass": "The defer hourglass was not found (defer mode must be switched on by hand).",

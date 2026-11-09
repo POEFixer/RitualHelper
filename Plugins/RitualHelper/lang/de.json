@@ -18,6 +18,7 @@
   "status_buttons_unknown": "Gestoppt: Die Ritual-Schaltflächen werden nicht erkannt",
   "status_window_gone": "Gestoppt: Das Spielfenster ist verschwunden",
   "status_mouse_moved": "Abgebrochen: Die Maus wurde bewegt",
+  "status_rewards_changed": "Gestoppt: Die Belohnungen haben sich geändert, {button} erneut drücken",
   "dump_writing": "Wird geschrieben...",
   "note_no_window": "Kein Gaben-Fenster geöffnet.",
   "note_no_hourglass": "Das Stundenglas für die Aufbewahrung wurde nicht gefunden (der Aufbewahrungsmodus muss von Hand eingeschaltet werden).",

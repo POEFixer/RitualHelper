@@ -4,6 +4,7 @@
 // kit's in-game panel and outlined text (PluginUi.h).
 // Copyright (C) Omer Faruk ARPA and POEFixer contributors. Licensed under GPL-3.0 (see LICENSE).
 #include "../RitualHelperPlugin.h"
+#include "../game/UiLocator.h"
 #include "../../../../POEFixer/plugin_sdk/PluginUi.h"
 #include "UiText.h"
 
@@ -113,19 +114,20 @@ void RitualHelperPlugin::DrawDeferButton(const ScanSnapshot& snap, int64_t nowMs
     const ImGuiIO& io = ImGui::GetIO();
     const float fs = ImGui::GetFontSize();
 
-    // Where the button lives: left of the hourglass, else above the grid's right edge.
+    // Where the button lives: left of the hourglass (the one found, else where the game draws
+    // it), never over it or the reroll button: a click on the button can reach the game too, and
+    // a click on the hourglass switches defer mode. A label wider than the room there is drawn
+    // smaller.
     const std::string label = std::string(ICON_FA_HOURGLASS " ") +
                               (m_settings.dryRun ? I18n::Tr("button_dry_run") : I18n::Tr("button_defer")) + " (" +
                               std::to_string(m_matches.size()) + ")";
     const ImVec2 ts = ImGui::CalcTextSize(label.c_str());
-    const ImVec2 size(Snap(ts.x + fs * 1.4f), Snap(ts.y + fs * 0.7f));
+    const ImVec2 wanted(Snap(ts.x + fs * 1.4f), Snap(ts.y + fs * 0.7f));
     const float gap = Snap(fs * 0.6f);
-    ImVec2 pos;
-    if (snap.toggleFound) {
-        pos = ImVec2(snap.toggleRect.x - gap - size.x, snap.toggleRect.CenterY() - size.y * 0.5f);
-    } else {
-        pos = ImVec2(snap.window.gridX + snap.window.GridW() - size.x, snap.window.gridY - size.y - gap);
-    }
+    const ScreenRect place = PlaceDeferButton(snap.window, snap.toggleFound, snap.toggleRect, wanted.x, wanted.y, gap);
+    const ImVec2 size(std::floor(place.w), wanted.y);
+    const float labelScale = size.x < wanted.x ? std::max(0.5f, size.x / wanted.x) : 1.0f;
+    ImVec2 pos(std::ceil(place.x), place.y);
     pos.x = Snap(std::clamp(pos.x, 2.f, std::max(2.f, io.DisplaySize.x - size.x - 2.f)));
     pos.y = Snap(std::clamp(pos.y, 2.f, std::max(2.f, io.DisplaySize.y - size.y - 2.f)));
     const ImVec2 p1(pos.x + size.x, pos.y + size.y);
@@ -189,7 +191,9 @@ void RitualHelperPlugin::DrawDeferButton(const ScanSnapshot& snap, int64_t nowMs
                                    ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoMove;
     bool clicked = false;
     if (ImGui::Begin("##ritualhelper_defer", nullptr, flags)) {
+        if (labelScale < 1.0f) ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * labelScale);
         clicked = ImGui::Button((label + "###defer").c_str(), size);
+        if (labelScale < 1.0f) ImGui::PopFont();
         m_pressActive = ImGui::IsItemActive();
         if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayShort)) {
             ImGui::BeginTooltip();

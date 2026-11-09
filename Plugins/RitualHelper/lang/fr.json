@@ -18,6 +18,7 @@
   "status_buttons_unknown": "Arrêté : les boutons du Rituel ne sont pas reconnus",
   "status_window_gone": "Arrêté : la fenêtre du jeu a disparu",
   "status_mouse_moved": "Annulé : la souris a bougé",
+  "status_rewards_changed": "Arrêté : les récompenses ont changé, appuyez de nouveau sur {button}",
   "dump_writing": "Écriture...",
   "note_no_window": "Aucune fenêtre des Faveurs ouverte.",
   "note_no_hourglass": "Le sablier du mode différé est introuvable (le mode différé doit être activé à la main).",

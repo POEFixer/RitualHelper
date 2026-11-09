@@ -14,6 +14,59 @@
 
 namespace RitualHelper {
 
+// The game's own names for the Favours window's two buttons (each element's control name, the
+// same in every client language). A host that searches the UI by name (POEFixer 365 and later)
+// finds them by these; the text and geometry rules below remain for an older host.
+inline constexpr const char* kBottomButtonName = "tribute_button";
+inline constexpr const char* kDeferToggleName = "layby_pay_button";
+
+// Where the game draws the hourglass, relative to the reward grid at every resolution and UI
+// scale: a square of 114 window units beside a grid of 78-unit cells (1.46 cells), its right
+// edge 0.70 cell inside the grid's right edge, its bottom 0.14 cell above the grid.
+inline constexpr float kToggleSideCells = 114.f / 78.f;
+inline constexpr float kToggleRightInsetCells = 0.70f;
+inline constexpr float kToggleBottomGapCells = 0.14f;
+
+inline ScreenRect ExpectedToggleRect(const RitualWindow& w) {
+    const float c = w.cellSize;
+    const float side = kToggleSideCells * c;
+    const float right = w.gridX + w.GridW() - kToggleRightInsetCells * c;
+    const float bottom = w.gridY - kToggleBottomGapCells * c;
+    return {right - side, bottom - side, side, side};
+}
+
+// The hourglass found by its control name: the name says what it is, so only check that it
+// belongs to this grid (above it, over its right half) and has a size.
+inline bool NamedTogglePlausible(const ScreenRect& r, const RitualWindow& w) {
+    if (r.w <= 0.f || r.h <= 0.f) return false;
+    const float c = w.cellSize;
+    const float cx = r.CenterX(), cy = r.CenterY();
+    const float midX = w.gridX + w.GridW() * 0.5f;
+    const float right = w.gridX + w.GridW();
+    return cx > midX && cx <= right + 1.5f * c && cy < w.gridY && cy >= w.gridY - 6.0f * c;
+}
+
+// The reroll button sits on the same row as the hourglass, its right edge 2.31 cells right of
+// the grid's left edge (window units 279..403, the grid starting at 223). DEFER keeps a small
+// margin from it.
+inline constexpr float kRerollRightCells = (403.f - 223.f) / 78.f;
+
+inline float DeferButtonLeftLimit(const RitualWindow& w) { return w.gridX + (kRerollRightCells + 0.15f) * w.cellSize; }
+
+// Where the DEFER button goes: left of the hourglass and centred on it, over the Tribute
+// label, never over a game button (a click on DEFER can reach the game as well, and a click
+// on the hourglass switches defer mode, one on the reroll button rerolls). The hourglass the
+// scanner found, else where the game draws it. A button wider than the room between the two
+// comes back narrower: the caller shrinks its label to the width given.
+inline ScreenRect PlaceDeferButton(const RitualWindow& w, bool toggleFound, const ScreenRect& toggle,
+                                   float width, float height, float gap) {
+    const ScreenRect t = toggleFound ? toggle : ExpectedToggleRect(w);
+    const float right = t.x - gap;
+    const float room = std::fmax(1.0f, right - DeferButtonLeftLimit(w));
+    const float fit = std::fmin(width, room);
+    return {right - fit, t.CenterY() - height * 0.5f, fit, height};
+}
+
 // The button under the reward grid reads "Offer Tribute" normally and "Defer Item" while
 // defer mode is on, in the client's language. "Defer Item" is recognised by its text: the
 // game's own RitualRewardWindowPrepayButton text in the game language (`deferText`, from the
@@ -80,7 +133,8 @@ inline bool DeferTogglePlausible(const UiCandidate& e, const RitualWindow& w) {
     const float squareTol = std::fmax(6.f, 0.12f * r.w);
     if (std::fabs(r.w - r.h) > squareTol) return false;
 
-    const bool sizeRel = r.w >= 1.5f * c && r.w <= 4.0f * c;
+    // The game's hourglass is 1.46 cells (kToggleSideCells; 77 px at 1080p, 154 px at 2160p).
+    const bool sizeRel = r.w >= 0.85f * kToggleSideCells * c && r.w <= 4.0f * c;
     const bool sizeLegacy = r.w >= 80.f && r.w <= 130.f;
     if (!sizeRel && !sizeLegacy) return false;
 

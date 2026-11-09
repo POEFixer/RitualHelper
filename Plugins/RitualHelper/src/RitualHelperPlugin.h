@@ -88,6 +88,8 @@ private:
     PriceBook m_prices;
     Win32Input m_input;
     DeferSequence m_sequence;
+    // The rewards the running sequence clicks, as they were at the press (PlanStillHolds).
+    std::vector<PlannedClick> m_plan;
 
     // Matches for the latest snapshot, recomputed only when something they depend on changes.
     std::vector<DeferMatch> m_matches;

@@ -32,6 +32,7 @@ struct ScanSnapshot {
 
     bool         windowOpen = false;
     RitualWindow window;
+    int64_t      windowReadMs = 0;   // when `window` was asked for (steady clock, ms)
 
     // The button under the grid ("Offer Tribute" / "Defer Item").
     bool       bottomFound = false;
@@ -86,6 +87,9 @@ private:
         // The bottom button was taken by its place alone (BottomPick::byPlace): provisional
         // until a text the scanner recognises names it.
         bool bottomByPlace = false;
+        // The hourglass was found by its control name (kDeferToggleName): checked again by
+        // NamedTogglePlausible, not by the shape rules of a geometric pick.
+        bool toggleByName = false;
     };
 
     void Loop();
@@ -93,9 +97,13 @@ private:
     friend int RitualScannerGuardedIteration(RitualScanner* self) noexcept;
 
     bool SleepFor(int ms);  // false when stopping
-    bool ReadWindow(RitualWindow& out);
+    bool SleepFull(int ms);  // the whole time, a wake kept for later; false when stopping
+    bool ReadWindow(RitualWindow& out, uint64_t* scanStamp = nullptr, bool* hasTokens = nullptr);
     void PollCached(const RitualWindow& w, ScanSnapshot& s);
     void Locate(const RitualWindow& w, ScanSnapshot& s, bool allowFull);
+    bool LocateByName(const RitualWindow& w, ScanSnapshot& s, bool allowFull);
+    bool FindToggleByName(uintptr_t window, const RitualWindow& w, ScanSnapshot& s);
+    void FindToggleByShape(uintptr_t level, const RitualWindow& w, ScanSnapshot& s, int& visited);
     void Walk(uintptr_t root, int budget, bool leaves, std::vector<UiCandidate>& out, int& visited);
     void FillRects(std::vector<UiCandidate>& items);
     uintptr_t FindPanel(uintptr_t from, const RitualWindow& w);
@@ -130,6 +138,8 @@ private:
     int64_t  m_lastInventoryAt = 0;
     int64_t  m_lastWalkAt = 0;
     int64_t  m_lastSearchAt = 0;     // the last Locate, whole tree or panel only
+    uint64_t m_windowStamp = 0;      // the host's scan token of the last reward list read (0: none)
+    int64_t  m_windowStampSeenAt = 0; // when a read last returned that token
     int      m_walkBackoffMs = 1500;
     bool     m_wasOpen = false;
     ScanSnapshot m_work;             // the snapshot being kept up to date

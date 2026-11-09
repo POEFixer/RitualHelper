@@ -18,6 +18,7 @@
   "status_buttons_unknown": "停止：リチュアルのボタンを認識できません",
   "status_window_gone": "停止：ゲームウィンドウがなくなりました",
   "status_mouse_moved": "キャンセル：マウスが動きました",
+  "status_rewards_changed": "停止：報酬が変わりました。もう一度{button}を押してください",
   "dump_writing": "書き込み中...",
   "note_no_window": "景品ウィンドウが開いていません。",
   "note_no_hourglass": "繰り越しの砂時計が見つかりません（繰り越しモードは手動でオンにする必要があります）。",

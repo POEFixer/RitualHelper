@@ -120,6 +120,7 @@ inline constexpr PluginSDK::I18n::Entry kPluginLangEn[] = {
     { "status_lost_focus", "Stopped: the game lost focus" },
     { "status_menu_opened", "Stopped: the overlay menu opened" },
     { "status_mouse_moved", "Cancelled: the mouse moved" },
+    { "status_rewards_changed", "Stopped: the rewards changed, press {button} again" },
     { "status_too_long", "Stopped: took too long" },
     { "status_window_closed", "Stopped: the Favours window closed" },
     { "status_window_gone", "Stopped: the game window is gone" },

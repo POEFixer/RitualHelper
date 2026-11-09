@@ -1,6 +1,6 @@
 # Ritual Helper
 
-Current version: 1.6.0
+Current version: 1.6.1
 
 Requires POE2Fixer 364 or newer.
 
@@ -73,11 +73,15 @@ slipping by.
 
 ## Known limits
 
-- The game's buttons are recognised by their text: with POEFixer 371 or later in
-  every game language (the game's own "Defer Item" text in the game language, and
-  the other button under the reward grid as "Offer Tribute"); an older POEFixer
-  needs an English game client for the DEFER button. Highlights work in every
-  language.
+- The game's buttons are found by the game's own element names with POEFixer 365 or
+  later (by their text and place with an older POEFixer). Whether defer mode is on
+  is read from the button under the reward grid: with POEFixer 371 or later in
+  every game language (the game's own "Defer Item" text in the game language); an
+  older POEFixer needs an English game client for the DEFER button. Highlights work
+  in every language.
+- When the hourglass cannot be found, switch defer mode on by hand and press
+  **DEFER**: it then clicks the rewards and confirms. If defer mode is off again by
+  then, it stops without clicking a reward.
 - The item list is in English. With POEFixer 371 or later rewards are matched by
   their English name in every game language (a reward ticked earlier under the game's
   own name still counts); an older POEFixer matches them as the game writes them, so

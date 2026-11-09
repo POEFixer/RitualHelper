@@ -33,6 +33,10 @@ constexpr int kMaxRewards = 240;
 constexpr int kFullWalkBudget = 15000;
 constexpr int kPanelWalkBudget = 4000;
 constexpr int kMaxDepth = 40;
+// Searches by control name (host 365+): the buttons are children of the Favours window.
+constexpr int kNameMatches = 4;
+constexpr int kNamePanelDepth = 2;    // below the remembered window
+constexpr int kNameTreeDepth = 12;    // below the game's UI root
 
 std::string PathToUtf8(const std::filesystem::path& p) {
     const std::wstring& w = p.native();
@@ -67,6 +71,8 @@ void RitualScanner::Start(const PluginSDK::Context* ctx) {
     m_lastInventoryAt = 0;
     m_lastWalkAt = 0;
     m_lastSearchAt = 0;
+    m_windowStamp = 0;
+    m_windowStampSeenAt = 0;
     m_englishNames.Clear();
     {
         std::lock_guard<std::mutex> lk(m_pubMutex);
@@ -130,6 +136,24 @@ bool RitualScanner::SleepFor(int ms) {
     return !m_stop.load();
 }
 
+// Sleeps `ms` whatever wakes arrive meanwhile (they stay pending for the loop); false when stopping.
+bool RitualScanner::SleepFull(int ms) {
+    const auto until = std::chrono::steady_clock::now() + std::chrono::milliseconds(ms);
+    std::unique_lock<std::mutex> lk(m_cvMutex);
+    bool woke = false;
+    while (!m_stop.load()) {
+        if (m_cv.wait_until(lk, until, [this] { return m_stop.load() || m_wake.load(); })) {
+            if (m_stop.load()) break;
+            woke = true;
+            m_wake = false;  // taken while waiting, given back below
+            continue;
+        }
+        break;  // the delay is over
+    }
+    if (woke) m_wake = true;
+    return !m_stop.load();
+}
+
 void RitualScanner::Loop() {
     int failures = 0;
     while (!m_stop.load()) {
@@ -187,10 +211,27 @@ void RitualScanner::Iteration() {
             m_lastInventoryAt = now;
             const int64_t t0 = NowMs();
             m_ctx->Inventory.Scan(kRitualShopInventoryId);
-            if (!SleepFor(kInventoryReadDelayMs)) return;
+            // The whole delay, also when a wake arrives (DEFER pressed): a read cut short returns
+            // the host's previous publication, which windowReadMs would date after the press.
+            if (!SleepFull(kInventoryReadDelayMs)) return;
             RitualWindow w;
-            const bool open = ReadWindow(w);
+            uint64_t stamp = 0;
+            bool tokens = false;
+            const int64_t readAt = NowMs();
+            const bool open = ReadWindow(w, &stamp, &tokens);
             m_work.lastInventoryMs = static_cast<float>(NowMs() - t0 - kInventoryReadDelayMs);
+            // How recent the list is (windowReadMs). A host without scan tokens: the request
+            // time. With tokens, a list is new only when its token moved, and it is dated by the
+            // last read that still saw the previous token (it was published after that read; any
+            // requester's scan, ours or another plugin's, can be the one that moved it). A scan
+            // the host has not served yet, suppressed, or could not certify keeps the older date.
+            int64_t listDate = m_work.windowReadMs;
+            if (!tokens) listDate = t0;
+            else if (stamp != 0 && stamp != m_windowStamp) listDate = m_windowStampSeenAt;
+            if (stamp != 0) {
+                m_windowStamp = stamp;
+                m_windowStampSeenAt = readAt;
+            }
             if (!open) {
                 const bool changed = m_wasOpen || m_work.windowOpen;
                 m_wasOpen = false;
@@ -212,6 +253,7 @@ void RitualScanner::Iteration() {
             m_wasOpen = true;
             m_work.windowOpen = true;
             m_work.window = std::move(w);
+            m_work.windowReadMs = listDate;
         }
         if (!m_wasOpen) return;
 
@@ -242,8 +284,19 @@ void RitualScanner::Iteration() {
     }
 }
 
-bool RitualScanner::ReadWindow(RitualWindow& out) {
-    const PluginSDK::Inventory inv = m_ctx->Inventory.Get(kRitualShopInventoryId);
+bool RitualScanner::ReadWindow(RitualWindow& out, uint64_t* scanStamp, bool* hasTokens) {
+    // One host publication for the grid, its items and the scan's token where the host can
+    // give that (ReadSnapshot), else the separate reads (token 0: none, or not certified).
+    PluginSDK::Inventory inv;
+    if (scanStamp) *scanStamp = 0;
+    PluginSDK::InventorySnapshot snap = m_ctx->Inventory.ReadSnapshot(kRitualShopInventoryId);
+    if (hasTokens) *hasTokens = snap.Supported;
+    if (snap.Ready) {
+        inv = std::move(snap.Value);
+        if (scanStamp) *scanStamp = snap.ScanStamp;
+    } else {
+        inv = m_ctx->Inventory.Get(kRitualShopInventoryId);
+    }
     if (inv.InventoryId != kRitualShopInventoryId || !inv.Grid.Valid) return false;
     const float cell = inv.Grid.CellSize;
     if (!(cell > 1.0f) || cell > 1000.0f) return false;
@@ -338,12 +391,19 @@ void RitualScanner::PollCached(const RitualWindow& w, ScanSnapshot& s) {
         UiCandidate c;
         c.addr = m_cached.toggle;
         c.childCount = m_ctx->Ui.Read(m_cached.toggle).ChildCount;
-        if (RectOf(m_ctx, m_cached.toggle, c.rect) && DeferTogglePlausible(c, w)) {
+        // One found by name keeps its name (an element at a reused address would not).
+        if (RectOf(m_ctx, m_cached.toggle, c.rect) &&
+            (m_cached.toggleByName
+                 ? NamedTogglePlausible(c.rect, w) && m_ctx->Ui.GetControlName(m_cached.toggle) == kDeferToggleName
+                 : DeferTogglePlausible(c, w))) {
             toggleOk = true;
             s.toggleRect = c.rect;
         }
     }
-    if (!toggleOk) m_cached.toggle = 0;
+    if (!toggleOk) {
+        m_cached.toggle = 0;
+        m_cached.toggleByName = false;
+    }
     s.toggleFound = toggleOk;
 }
 
@@ -399,13 +459,86 @@ uintptr_t RitualScanner::FindPanel(uintptr_t from, const RitualWindow& w) {
     return third;
 }
 
+// Host 365+: the bottom button by the game's control name (kBottomButtonName), the same in
+// every client language: in the remembered window first, else (allowFull) the whole UI tree.
+// Its text still says whether defer mode is on; a name-found button is never provisional.
+bool RitualScanner::LocateByName(const RitualWindow& w, ScanSnapshot& s, bool allowFull) {
+    if (!m_ctx->Ui.HasFindElements()) return false;
+    auto search = [&](uintptr_t root, int depth) {
+        const std::vector<uintptr_t> found = m_ctx->Ui.FindElements(
+            root, kBottomButtonName, PluginSDK::UiMatchKind::ControlName, depth, true, kNameMatches);
+        for (const uintptr_t addr : found) {
+            ScreenRect r;
+            if (!RectOf(m_ctx, addr, r) || !BottomButtonPlausible(r, w)) continue;  // another window's
+            std::string text = m_ctx->Ui.GetText(addr);
+            const BottomMode mode = ClassifyPlacedBottomText(text, m_deferText);
+            if (mode == BottomMode::None) continue;
+            m_cached.bottom = addr;
+            m_cached.bottomByPlace = false;
+            m_cached.panel = m_ctx->Ui.Read(addr).ParentAddress;  // the Favours window
+            s.bottomFound = true;
+            s.bottom = mode;
+            s.bottomText = std::move(text);
+            s.bottomRect = r;
+            s.buttonPollSeq = ++m_buttonSeq;
+            s.buttonPolledMs = NowMs();
+            return true;
+        }
+        return false;
+    };
+    if (m_cached.panel && search(m_cached.panel, kNamePanelDepth)) return true;
+    return allowFull && search(0, kNameTreeDepth);
+}
+
+// Host 365+: the hourglass by the game's control name (kDeferToggleName) in the Favours window.
+bool RitualScanner::FindToggleByName(uintptr_t window, const RitualWindow& w, ScanSnapshot& s) {
+    if (!window || !m_ctx->Ui.HasFindElements()) return false;
+    const std::vector<uintptr_t> found = m_ctx->Ui.FindElements(
+        window, kDeferToggleName, PluginSDK::UiMatchKind::ControlName, kNamePanelDepth, true, kNameMatches);
+    for (const uintptr_t addr : found) {
+        ScreenRect r;
+        if (!RectOf(m_ctx, addr, r) || !NamedTogglePlausible(r, w)) continue;
+        m_cached.toggle = addr;
+        m_cached.toggleByName = true;
+        s.toggleFound = true;
+        s.toggleRect = r;
+        return true;
+    }
+    return false;
+}
+
+// The hourglass by its shape: a textless icon around the panel. Searches `level` (the panel that
+// holds the grid), then up to two levels above it, and remembers the level it was in.
+void RitualScanner::FindToggleByShape(uintptr_t level, const RitualWindow& w, ScanSnapshot& s, int& visited) {
+    for (int up = 0; up < 3 && level && !s.toggleFound; ++up) {
+        std::vector<UiCandidate> leaves;
+        int v = 0;
+        Walk(level, kPanelWalkBudget, true, leaves, v);
+        visited += v;
+        leaves.erase(std::remove_if(leaves.begin(), leaves.end(),
+                                    [](const UiCandidate& c) { return !c.text.empty() || c.childCount != 0; }),
+                     leaves.end());
+        FillRects(leaves);
+        if (auto t = PickDeferToggle(leaves, w)) {
+            m_cached.toggle = t->addr;
+            m_cached.toggleByName = false;
+            m_cached.panel = level;
+            s.toggleFound = true;
+            s.toggleRect = t->rect;
+            return;
+        }
+        level = m_ctx->Ui.Read(level).ParentAddress;
+    }
+}
+
 void RitualScanner::Locate(const RitualWindow& w, ScanSnapshot& s, bool allowFull) {
     const int64_t t0 = NowMs();
     int visited = 0;
     std::vector<UiCandidate> cands;
 
-    // 1. The bottom button: inside the remembered panel when there is one, else the
-    //    whole UI tree (once per opening of the window, then the panel is remembered).
+    // 1. The bottom button: by its control name when the host can search by it; else by its
+    //    text, inside the remembered panel when there is one, else the whole UI tree (once per
+    //    opening of the window, then the panel is remembered).
     const bool panelOk = m_cached.panel && VisibleChain(m_ctx, m_cached.panel);
     if (!panelOk) m_cached.panel = 0;
     auto findBottom = [&](uintptr_t root, int budget) {
@@ -418,49 +551,35 @@ void RitualScanner::Locate(const RitualWindow& w, ScanSnapshot& s, bool allowFul
         FillRects(texted);
         return PickBottomButton(texted, w, m_deferText);
     };
-    BottomPick bottom;
-    if (m_cached.panel) bottom = findBottom(m_cached.panel, kPanelWalkBudget);
-    if (!bottom.element) {
-        // The remembered panel no longer holds the button: forget it, so the quick
-        // panel lookup runs once per loss and the next search covers the whole tree.
-        m_cached.panel = 0;
-        if (allowFull) bottom = findBottom(m_ctx->Ui.GetGameUiRoot(), kFullWalkBudget);
+    bool found = LocateByName(w, s, allowFull);
+    if (!found) {
+        // The texts are read during the walks: the read is as old as their start.
+        const int64_t readAt = NowMs();
+        BottomPick bottom;
+        if (m_cached.panel) bottom = findBottom(m_cached.panel, kPanelWalkBudget);
+        if (!bottom.element) {
+            // The remembered panel no longer holds the button: forget it, so the quick
+            // panel lookup runs once per loss and the next search covers the whole tree.
+            m_cached.panel = 0;
+            if (allowFull) bottom = findBottom(m_ctx->Ui.GetGameUiRoot(), kFullWalkBudget);
+        }
+        if (bottom.element) {
+            found = true;
+            m_cached.bottom = bottom.element->addr;
+            m_cached.bottomByPlace = bottom.byPlace;
+            if (!m_cached.panel) m_cached.panel = FindPanel(bottom.element->addr, w);
+            s.bottomFound = true;
+            s.bottom = bottom.mode;
+            s.bottomText = bottom.element->text;
+            s.bottomRect = bottom.element->rect;
+            s.buttonPollSeq = ++m_buttonSeq;
+            s.buttonPolledMs = readAt;
+        }
     }
 
-    if (bottom.element) {
-        m_cached.bottom = bottom.element->addr;
-        m_cached.bottomByPlace = bottom.byPlace;
-        s.bottomFound = true;
-        s.bottom = bottom.mode;
-        s.bottomText = bottom.element->text;
-        s.bottomRect = bottom.element->rect;
-        s.buttonPollSeq = ++m_buttonSeq;
-        s.buttonPolledMs = NowMs();
-
-        // 2. The hourglass: a textless icon around the panel. Search the panel that holds
-        //    the grid, then up to two levels above it, and remember the level it was in.
-        if (!s.toggleFound) {
-            uintptr_t level = m_cached.panel ? m_cached.panel : FindPanel(bottom.element->addr, w);
-            for (int up = 0; up < 3 && level && !s.toggleFound; ++up) {
-                std::vector<UiCandidate> leaves;
-                int v = 0;
-                Walk(level, kPanelWalkBudget, true, leaves, v);
-                visited += v;
-                leaves.erase(std::remove_if(leaves.begin(), leaves.end(),
-                                            [](const UiCandidate& c) { return !c.text.empty() || c.childCount != 0; }),
-                             leaves.end());
-                FillRects(leaves);
-                if (auto t = PickDeferToggle(leaves, w)) {
-                    m_cached.toggle = t->addr;
-                    m_cached.panel = level;
-                    s.toggleFound = true;
-                    s.toggleRect = t->rect;
-                    break;
-                }
-                level = m_ctx->Ui.Read(level).ParentAddress;
-            }
-            if (!m_cached.panel) m_cached.panel = FindPanel(bottom.element->addr, w);
-        }
+    if (found) {
+        // 2. The hourglass: by its control name in the window, else by its shape.
+        if (!s.toggleFound && !FindToggleByName(m_cached.panel, w, s)) FindToggleByShape(m_cached.panel, w, s, visited);
         s.note = s.toggleFound ? LocText() : LocText(Loc::Key("note_no_hourglass"));
     } else {
         s.bottomFound = false;
@@ -546,11 +665,34 @@ void RitualScanner::WriteDumpNow(const std::filesystem::path& file) {
     s += "--- elements with ritual words ---\r\n";
     for (size_t i = 0; i < hits.size() && i < 120; ++i) {
         const auto& c = hits[i];
-        std::snprintf(line, sizeof(line), "kids=%d rect=%.0f,%.0f %.0fx%.0f text='%s'\r\n", c.childCount, c.rect.x,
-                      c.rect.y, c.rect.w, c.rect.h, c.text.c_str());
+        const std::string name = m_ctx->Ui.GetControlName(c.addr);
+        std::snprintf(line, sizeof(line), "kids=%d rect=%.0f,%.0f %.0fx%.0f name='%s' text='%s'\r\n", c.childCount,
+                      c.rect.x, c.rect.y, c.rect.w, c.rect.h, name.c_str(), c.text.c_str());
         s += line;
     }
     if (hits.empty()) s += "(none)\r\n";
+
+    s += "\r\n--- the window's buttons by control name ---\r\n";
+    if (!m_ctx->Ui.HasFindElements()) {
+        s += "(this POEFixer cannot search by control name)\r\n";
+    } else {
+        for (const char* wanted : {kBottomButtonName, kDeferToggleName}) {
+            const std::vector<uintptr_t> named = m_ctx->Ui.FindElements(
+                0, wanted, PluginSDK::UiMatchKind::ControlName, kNameTreeDepth, true, kNameMatches);
+            if (named.empty()) {
+                std::snprintf(line, sizeof(line), "%s: not found\r\n", wanted);
+                s += line;
+            }
+            for (const uintptr_t addr : named) {
+                ScreenRect r;
+                RectOf(m_ctx, addr, r);
+                const std::string text = m_ctx->Ui.GetText(addr);
+                std::snprintf(line, sizeof(line), "%s: kids=%d rect=%.0f,%.0f %.0fx%.0f text='%s'\r\n", wanted,
+                              m_ctx->Ui.Read(addr).ChildCount, r.x, r.y, r.w, r.h, text.c_str());
+                s += line;
+            }
+        }
+    }
 
     if (open) {
         const float c = w.cellSize;
@@ -565,8 +707,10 @@ void RitualScanner::WriteDumpNow(const std::filesystem::path& file) {
             if (e.rect.w <= 0.f || e.rect.h <= 0.f || !region.Contains(e.rect.CenterX(), e.rect.CenterY())) continue;
             if (++shown > 300) { s += "(more truncated)\r\n"; break; }
             const bool toggleLike = DeferTogglePlausible(e, w);
-            std::snprintf(line, sizeof(line), "kids=%d rect=%.0f,%.0f %.0fx%.0f%s text='%s'\r\n", e.childCount, e.rect.x,
-                          e.rect.y, e.rect.w, e.rect.h, toggleLike ? " [hourglass?]" : "", e.text.c_str());
+            const std::string name = m_ctx->Ui.GetControlName(e.addr);
+            std::snprintf(line, sizeof(line), "kids=%d rect=%.0f,%.0f %.0fx%.0f%s name='%s' text='%s'\r\n",
+                          e.childCount, e.rect.x, e.rect.y, e.rect.w, e.rect.h, toggleLike ? " [hourglass?]" : "",
+                          name.c_str(), e.text.c_str());
             s += line;
         }
         if (shown == 0) s += "(none)\r\n";

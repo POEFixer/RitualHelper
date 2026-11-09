@@ -18,6 +18,7 @@
   "status_buttons_unknown": "중지됨: 의식 버튼을 인식하지 못함",
   "status_window_gone": "중지됨: 게임 창이 사라짐",
   "status_mouse_moved": "취소됨: 마우스가 움직임",
+  "status_rewards_changed": "중지됨: 보상이 바뀜, {button} 버튼을 다시 누르세요",
   "dump_writing": "기록 중...",
   "note_no_window": "열린 헌정품 창이 없습니다.",
   "note_no_hourglass": "보류 모래시계를 찾을 수 없습니다 (보류 모드는 직접 켜야 합니다).",
