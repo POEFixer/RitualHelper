@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.6.2
+
+- Built with the current plugin SDK headers (desktop 396: the Well of Souls offers; desktop 395: merchant tab listings and item granted skills). Nothing changes in what the plugin does.
+
 ## 1.6.1
 
 - The defer hourglass is found at every screen size: it was missed at 1080p, 2160p and most other sizes, so DEFER asked to switch defer mode on by hand. DEFER switches it on by itself again.
