@@ -361,22 +361,35 @@ bool RectOf(const PluginSDK::Context* ctx, uintptr_t addr, ScreenRect& r) {
 void RitualScanner::PollCached(const RitualWindow& w, ScanSnapshot& s) {
     const int64_t now = NowMs();
     bool bottomOk = false;
-    if (m_cached.bottom && VisibleChain(m_ctx, m_cached.bottom)) {
-        std::string text = m_ctx->Ui.GetText(m_cached.bottom);
-        const BottomMode mode = ClassifyPlacedBottomText(text, m_deferText);
-        ScreenRect r;
-        if (mode != BottomMode::None && RectOf(m_ctx, m_cached.bottom, r) && BottomButtonPlausible(r, w)) {
+    if (m_cached.bottom) {
+        const PluginSDK::UiElement el = m_ctx->Ui.Read(m_cached.bottom);
+        const bool windowShown = el.Valid && VisibleChain(m_ctx, el.ParentAddress);
+        if (windowShown && el.IsVisible) {
+            std::string text = LabelOf(m_cached.bottom);
+            const BottomMode mode = ClassifyPlacedBottomText(text, m_deferText);
+            ScreenRect r;
+            if (mode != BottomMode::None && RectOf(m_ctx, m_cached.bottom, r) && BottomButtonPlausible(r, w)) {
+                bottomOk = true;
+                // A text recognised on the button proves the pick, from now on.
+                if (ClassifyBottomText(text, m_deferText) != BottomMode::None) m_cached.bottomByPlace = false;
+                s.bottom = mode;
+                s.bottomText = std::move(text);
+                s.bottomRect = r;
+            }
+        } else if (windowShown && m_cached.bottomByName &&
+                   m_ctx->Ui.GetControlName(m_cached.bottom) == kBottomButtonName) {
+            // The game hides the button inside its shown window: defer mode is off (PoE2 1.0
+            // shows it only in defer mode in some Favours windows). Never a place to click.
             bottomOk = true;
-            // A text recognised on the button proves the pick, from now on.
-            if (ClassifyBottomText(text, m_deferText) != BottomMode::None) m_cached.bottomByPlace = false;
-            s.bottom = mode;
-            s.bottomText = std::move(text);
-            s.bottomRect = r;
+            s.bottom = BottomMode::Hidden;
+            s.bottomText.clear();
+            s.bottomRect = {};
         }
     }
     if (!bottomOk) {
         m_cached.bottom = 0;
         m_cached.bottomByPlace = false;
+        m_cached.bottomByName = false;
     }
     s.bottomFound = bottomOk;
     if (!bottomOk) {
@@ -459,9 +472,22 @@ uintptr_t RitualScanner::FindPanel(uintptr_t from, const RitualWindow& w) {
     return third;
 }
 
+// The text a button shows: its own, else its first child label's. PoE2 1.0's tribute_button
+// holds none itself; its child label reads "Offer Tribute to the King" / "Defer Item".
+std::string RitualScanner::LabelOf(uintptr_t button) {
+    std::string own = m_ctx->Ui.GetText(button);
+    if (!own.empty()) return own;
+    std::vector<std::string> texts;
+    const std::vector<uintptr_t> kids = m_ctx->Ui.GetChildren(button);
+    for (size_t i = 0; i < kids.size() && i < 4; ++i)
+        if (kids[i]) texts.push_back(m_ctx->Ui.GetText(kids[i]));
+    return ButtonLabel(std::move(own), texts);
+}
+
 // Host 365+: the bottom button by the game's control name (kBottomButtonName), the same in
 // every client language: in the remembered window first, else (allowFull) the whole UI tree.
-// Its text still says whether defer mode is on; a name-found button is never provisional.
+// Its label (LabelOf) still says whether defer mode is on; a name-found button is never
+// provisional.
 bool RitualScanner::LocateByName(const RitualWindow& w, ScanSnapshot& s, bool allowFull) {
     if (!m_ctx->Ui.HasFindElements()) return false;
     auto search = [&](uintptr_t root, int depth) {
@@ -470,11 +496,12 @@ bool RitualScanner::LocateByName(const RitualWindow& w, ScanSnapshot& s, bool al
         for (const uintptr_t addr : found) {
             ScreenRect r;
             if (!RectOf(m_ctx, addr, r) || !BottomButtonPlausible(r, w)) continue;  // another window's
-            std::string text = m_ctx->Ui.GetText(addr);
-            const BottomMode mode = ClassifyPlacedBottomText(text, m_deferText);
+            std::string text = LabelOf(addr);
+            const BottomMode mode = NamedBottomMode(true, text, m_deferText);
             if (mode == BottomMode::None) continue;
             m_cached.bottom = addr;
             m_cached.bottomByPlace = false;
+            m_cached.bottomByName = true;
             m_cached.panel = m_ctx->Ui.Read(addr).ParentAddress;  // the Favours window
             s.bottomFound = true;
             s.bottom = mode;
@@ -488,6 +515,51 @@ bool RitualScanner::LocateByName(const RitualWindow& w, ScanSnapshot& s, bool al
     };
     if (m_cached.panel && search(m_cached.panel, kNamePanelDepth)) return true;
     return allowFull && search(0, kNameTreeDepth);
+}
+
+// Host 365+: the bottom button the game hides inside the shown Favours window (outside defer
+// mode in some PoE2 1.0 windows, live 2026-12-16: only the hourglass is shown, wearing a
+// padlock). A visible search never sees it, so the window is taken from the remembered panel or
+// the hourglass found by its name, and the button is looked for there with hidden elements
+// included. Found: BottomMode::Hidden (defer mode off), which the click sequence answers by
+// switching defer mode on, as for Offer Tribute.
+bool RitualScanner::LocateHidden(const RitualWindow& w, ScanSnapshot& s, bool allowFull) {
+    if (!m_ctx->Ui.HasFindElements()) return false;
+    uintptr_t window = m_cached.panel && VisibleChain(m_ctx, m_cached.panel) ? m_cached.panel : 0;
+    if (!window && allowFull) {
+        const std::vector<uintptr_t> toggles = m_ctx->Ui.FindElements(
+            0, kDeferToggleName, PluginSDK::UiMatchKind::ControlName, kNameTreeDepth, true, kNameMatches);
+        for (const uintptr_t addr : toggles) {
+            ScreenRect r;
+            if (!RectOf(m_ctx, addr, r) || !NamedTogglePlausible(r, w)) continue;  // another window's
+            window = m_ctx->Ui.Read(addr).ParentAddress;
+            m_cached.toggle = addr;
+            m_cached.toggleByName = true;
+            s.toggleFound = true;
+            s.toggleRect = r;
+            break;
+        }
+    }
+    if (!window) return false;
+    const std::vector<uintptr_t> named = m_ctx->Ui.FindElements(
+        window, kBottomButtonName, PluginSDK::UiMatchKind::ControlName, kNamePanelDepth, false, kNameMatches);
+    for (const uintptr_t addr : named) {
+        const PluginSDK::UiElement el = m_ctx->Ui.Read(addr);
+        // A shown one is LocateByName's; one whose own window is hidden is no open window's.
+        if (!el.Valid || el.IsVisible || !VisibleChain(m_ctx, el.ParentAddress)) continue;
+        m_cached.bottom = addr;
+        m_cached.bottomByPlace = false;
+        m_cached.bottomByName = true;
+        m_cached.panel = el.ParentAddress;  // the Favours window
+        s.bottomFound = true;
+        s.bottom = NamedBottomMode(false, {}, m_deferText);
+        s.bottomText.clear();
+        s.bottomRect = {};
+        s.buttonPollSeq = ++m_buttonSeq;
+        s.buttonPolledMs = NowMs();
+        return true;
+    }
+    return false;
 }
 
 // Host 365+: the hourglass by the game's control name (kDeferToggleName) in the Favours window.
@@ -551,7 +623,7 @@ void RitualScanner::Locate(const RitualWindow& w, ScanSnapshot& s, bool allowFul
         FillRects(texted);
         return PickBottomButton(texted, w, m_deferText);
     };
-    bool found = LocateByName(w, s, allowFull);
+    bool found = LocateByName(w, s, allowFull) || LocateHidden(w, s, allowFull);
     if (!found) {
         // The texts are read during the walks: the read is as old as their start.
         const int64_t readAt = NowMs();
@@ -567,6 +639,7 @@ void RitualScanner::Locate(const RitualWindow& w, ScanSnapshot& s, bool allowFul
             found = true;
             m_cached.bottom = bottom.element->addr;
             m_cached.bottomByPlace = bottom.byPlace;
+            m_cached.bottomByName = false;  // a label found by its text
             if (!m_cached.panel) m_cached.panel = FindPanel(bottom.element->addr, w);
             s.bottomFound = true;
             s.bottom = bottom.mode;
@@ -686,9 +759,22 @@ void RitualScanner::WriteDumpNow(const std::filesystem::path& file) {
             for (const uintptr_t addr : named) {
                 ScreenRect r;
                 RectOf(m_ctx, addr, r);
-                const std::string text = m_ctx->Ui.GetText(addr);
-                std::snprintf(line, sizeof(line), "%s: kids=%d rect=%.0f,%.0f %.0fx%.0f text='%s'\r\n", wanted,
+                const std::string text = LabelOf(addr);
+                std::snprintf(line, sizeof(line), "%s: kids=%d rect=%.0f,%.0f %.0fx%.0f label='%s'\r\n", wanted,
                               m_ctx->Ui.Read(addr).ChildCount, r.x, r.y, r.w, r.h, text.c_str());
+                s += line;
+            }
+        }
+        // A bottom button the game hides (outside defer mode in some 1.0 windows) is not in the
+        // visible search above: the hourglass's window, hidden elements included.
+        for (const uintptr_t toggle : m_ctx->Ui.FindElements(0, kDeferToggleName, PluginSDK::UiMatchKind::ControlName,
+                                                             kNameTreeDepth, true, kNameMatches)) {
+            const uintptr_t window = m_ctx->Ui.Read(toggle).ParentAddress;
+            const std::vector<uintptr_t> inWindow = m_ctx->Ui.FindElements(
+                window, kBottomButtonName, PluginSDK::UiMatchKind::ControlName, kNamePanelDepth, false, kNameMatches);
+            for (const uintptr_t addr : inWindow) {
+                std::snprintf(line, sizeof(line), "%s in the hourglass's window (hidden ones included): shown=%d label='%s'\r\n",
+                              kBottomButtonName, m_ctx->Ui.Read(addr).IsVisible ? 1 : 0, LabelOf(addr).c_str());
                 s += line;
             }
         }

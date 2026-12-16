@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.6.4
+
+- Fixed "Favours window found, but its buttons were not recognised": some Favours windows hide the button under the reward grid until defer mode is on (the hourglass shows a padlock there). DEFER now switches defer mode on by itself in such a window and defers the rewards as usual.
+- The button under the reward grid is recognised by its game name in every game language: since Path of Exile 2 1.0 its text sits in a label inside the button, so it no longer has to be guessed by its place.
+- The discovery dump shows the button's label, and also a button the game hides.
+
 ## 1.6.3
 
 - Built with the current plugin SDK headers (desktop 398: Path of Exile 2 1.0). Nothing changes in what the plugin does.

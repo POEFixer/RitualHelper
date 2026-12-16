@@ -37,6 +37,7 @@
   "scanline_button": "button: {state}",
   "scanline_hourglass": "hourglass: {state}",
   "state_found": "found",
+  "state_hidden": "hidden until defer mode is on",
   "scanline_no_window": "no Favours window open",
   "no_price": "no price",
   "category_currency": "Currency",

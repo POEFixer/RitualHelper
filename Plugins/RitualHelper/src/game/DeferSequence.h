@@ -160,7 +160,7 @@ public:
                     m_phase = Phase::Items;
                     m_sub = Sub::Move;
                     m_deferSeenMs = nowMs;
-                } else if (settled && v.bottom == BottomMode::OfferTribute) {
+                } else if (settled && DeferModeOff(v.bottom)) {
                     if (!m_toggleKnown) {
                         Finish(in, SequenceOutcome::Aborted, Loc::Key("status_defer_turned_off"), nowMs);
                         return;
@@ -240,6 +240,10 @@ public:
 private:
     enum class Phase { Idle, Decide, Toggle, Verify, Items, Apply };
 
+    // The game shows defer mode off: the button reads Offer Tribute, or the game hides it (some
+    // PoE2 1.0 Favours windows show it only in defer mode, BottomMode::Hidden).
+    static bool DeferModeOff(BottomMode b) { return b == BottomMode::OfferTribute || b == BottomMode::Hidden; }
+
     // True when the step may proceed. A button read that briefly finds nothing (the
     // scanner is re-locating it) only pauses the step; a definite wrong state, or no
     // read for kButtonGraceMs, stops the sequence.
@@ -249,7 +253,7 @@ private:
             m_deferSeenMs = nowMs;
             return true;
         }
-        if (needDeferMode && v.bottom == BottomMode::OfferTribute) {
+        if (needDeferMode && DeferModeOff(v.bottom)) {
             Finish(in, SequenceOutcome::Aborted, Loc::Key("status_defer_turned_off"), nowMs);
             return false;
         }

@@ -37,6 +37,7 @@
   "scanline_button": "按鈕：{state}",
   "scanline_hourglass": "沙漏：{state}",
   "state_found": "已找到",
+  "state_hidden": "暫緩模式開啟前隱藏",
   "scanline_no_window": "沒有開啟的恩賜之物視窗",
   "no_price": "無價格",
   "category_currency": "通貨",

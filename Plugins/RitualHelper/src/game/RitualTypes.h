@@ -79,8 +79,12 @@ struct RitualWindow {
     float GridH() const { return static_cast<float>(boxesY) * cellSize; }
 };
 
-// What the button under the reward grid currently says.
-enum class BottomMode { None, OfferTribute, DeferItem };
+// What the button under the reward grid currently says. Hidden: the game hides it inside the
+// shown Favours window, which it does outside defer mode in some windows (PoE2 1.0, live
+// 2026-12-16: only the hourglass is shown, wearing a padlock; the button comes back as "Defer
+// Item" once defer mode is on). Hidden is defer mode off, like OfferTribute, never a place to
+// click.
+enum class BottomMode { None, OfferTribute, DeferItem, Hidden };
 
 // A visible game UI element seen by the scanner.
 struct UiCandidate {

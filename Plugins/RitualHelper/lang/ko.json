@@ -37,6 +37,7 @@
   "scanline_button": "버튼: {state}",
   "scanline_hourglass": "모래시계: {state}",
   "state_found": "찾음",
+  "state_hidden": "보류 모드가 켜질 때까지 숨겨짐",
   "scanline_no_window": "열린 헌정품 창 없음",
   "no_price": "가격 없음",
   "category_currency": "화폐",

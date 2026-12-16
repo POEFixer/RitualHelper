@@ -37,6 +37,7 @@
   "scanline_button": "Schaltfläche: {state}",
   "scanline_hourglass": "Stundenglas: {state}",
   "state_found": "gefunden",
+  "state_hidden": "ausgeblendet, bis der Aufbewahrungsmodus an ist",
   "scanline_no_window": "kein Gaben-Fenster geöffnet",
   "no_price": "kein Preis",
   "category_currency": "Währung",

@@ -37,6 +37,7 @@
   "scanline_button": "ปุ่ม: {state}",
   "scanline_hourglass": "นาฬิกาทราย: {state}",
   "state_found": "พบ",
+  "state_hidden": "ซ่อนอยู่จนกว่าจะเปิดโหมดผัดผ่อน",
   "scanline_no_window": "ไม่ได้เปิดหน้าต่างของสนองบรรณาการ",
   "no_price": "ไม่มีราคา",
   "category_currency": "เงินตรา",

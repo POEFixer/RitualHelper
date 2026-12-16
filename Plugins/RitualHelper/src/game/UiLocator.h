@@ -102,6 +102,24 @@ inline BottomMode ClassifyPlacedBottomText(const std::string& text, const std::s
     return HasLetter(text) ? BottomMode::OfferTribute : BottomMode::None;
 }
 
+// The label of a button: its own text, else the first text among its children. PoE2 1.0's
+// tribute_button holds no text itself; its child label reads "Offer Tribute to the King" or
+// "Defer Item" (live 2026-12-16), so the button found by its name is read through that label.
+inline std::string ButtonLabel(std::string own, const std::vector<std::string>& children) {
+    if (!own.empty()) return own;
+    for (const std::string& t : children)
+        if (!t.empty()) return t;
+    return {};
+}
+
+// What the bottom button found by its control name (kBottomButtonName) says. Shown: its label,
+// recognised as above (the name says it is the button, so another label is Offer Tribute when
+// the defer text is known). Hidden by the game inside the shown window: defer mode is off.
+inline BottomMode NamedBottomMode(bool shown, const std::string& label, const std::string& deferText) {
+    if (!shown) return BottomMode::Hidden;
+    return ClassifyPlacedBottomText(label, deferText);
+}
+
 // Shaped like the button: at least one and a half cells wide and wider than tall. A text
 // picked by place prefers this shape (a short label just under the grid is not the button);
 // a short translated label on the button itself still counts when nothing else is there.

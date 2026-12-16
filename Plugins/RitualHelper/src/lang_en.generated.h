@@ -109,6 +109,7 @@ inline constexpr PluginSDK::I18n::Entry kPluginLangEn[] = {
     { "settings_inactive", "Ritual Helper is not active (this POEFixer version may be too old for it)." },
     { "settings_intro", "Highlights the Ritual rewards you want in the Favours window and defers them with one click. Tick items below, or let a minimum value pick them for you." },
     { "state_found", "found" },
+    { "state_hidden", "hidden until defer mode is on" },
     { "state_not_found", "not found" },
     { "status_buttons_unknown", "Stopped: the ritual buttons are not recognised" },
     { "status_cancelled", "Cancelled" },

@@ -37,6 +37,7 @@
   "scanline_button": "ボタン：{state}",
   "scanline_hourglass": "砂時計：{state}",
   "state_found": "見つかりました",
+  "state_hidden": "繰り越しモードがオンになるまで非表示",
   "scanline_no_window": "景品ウィンドウが開いていません",
   "no_price": "価格なし",
   "category_currency": "カレンシー",

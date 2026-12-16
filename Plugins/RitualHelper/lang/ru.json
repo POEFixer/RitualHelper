@@ -37,6 +37,7 @@
   "scanline_button": "кнопка: {state}",
   "scanline_hourglass": "песочные часы: {state}",
   "state_found": "найдено",
+  "state_hidden": "скрыта, пока режим отсрочки выключен",
   "scanline_no_window": "окно даров не открыто",
   "no_price": "нет цены",
   "category_currency": "Валюта",

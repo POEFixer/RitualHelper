@@ -37,6 +37,7 @@
   "scanline_button": "botão: {state}",
   "scanline_hourglass": "relógio de areia: {state}",
   "state_found": "encontrado",
+  "state_hidden": "oculto até o modo de adiamento ser ativado",
   "scanline_no_window": "nenhuma janela de Favores aberta",
   "no_price": "sem preço",
   "category_currency": "Moeda",

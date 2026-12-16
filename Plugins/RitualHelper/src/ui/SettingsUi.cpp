@@ -557,7 +557,8 @@ void RitualHelperPlugin::DrawSectionDiagnostics(const ScanSnapshot& snap) {
         const std::string gameText = !snap.bottomText.empty()                ? snap.bottomText
                                      : snap.bottom == BottomMode::DeferItem ? std::string("Defer Item")
                                                                             : std::string("Offer Tribute");
-        const std::string bottom = !snap.bottomFound ? std::string(I18n::Tr("state_not_found"))
+        const std::string bottom = !snap.bottomFound                   ? std::string(I18n::Tr("state_not_found"))
+                                   : snap.bottom == BottomMode::Hidden ? std::string(I18n::Tr("state_hidden"))
                                    : snap.bottom == BottomMode::DeferItem
                                        ? I18n::TrF("diag_bottom_defer", { { "button", gameText } })
                                        : gameText;

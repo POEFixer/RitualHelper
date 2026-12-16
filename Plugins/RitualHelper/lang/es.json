@@ -37,6 +37,7 @@
   "scanline_button": "botón: {state}",
   "scanline_hourglass": "reloj de arena: {state}",
   "state_found": "encontrado",
+  "state_hidden": "oculto hasta activar el modo reserva",
   "scanline_no_window": "ninguna ventana de Favores abierta",
   "no_price": "sin precio",
   "category_currency": "Objetos monetarios",

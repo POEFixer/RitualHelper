@@ -226,8 +226,9 @@ void RitualHelperPlugin::DrawDeferButton(const ScanSnapshot& snap, int64_t nowMs
 
 void RitualHelperPlugin::DrawScanStatusLine(const ScanSnapshot& snap) {
     // The game's own button text as the game writes it (what the scanner matched).
-    const char* bottom = snap.bottom == BottomMode::None ? I18n::Tr("state_not_found")
-                       : !snap.bottomText.empty()        ? snap.bottomText.c_str()
+    const char* bottom = snap.bottom == BottomMode::None   ? I18n::Tr("state_not_found")
+                       : snap.bottom == BottomMode::Hidden ? I18n::Tr("state_hidden")
+                       : !snap.bottomText.empty()          ? snap.bottomText.c_str()
                        : snap.bottom == BottomMode::DeferItem ? "Defer Item"
                                                               : "Offer Tribute";
     // The plugin's name, then one text per value; the separators are code.

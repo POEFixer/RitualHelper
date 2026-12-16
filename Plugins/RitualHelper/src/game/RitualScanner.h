@@ -90,6 +90,10 @@ private:
         // The hourglass was found by its control name (kDeferToggleName): checked again by
         // NamedTogglePlausible, not by the shape rules of a geometric pick.
         bool toggleByName = false;
+        // The bottom button is the element named kBottomButtonName (not a label found by its
+        // text): read through its child label, and hidden by the game it still says defer mode
+        // is off (BottomMode::Hidden) while its window is shown.
+        bool bottomByName = false;
     };
 
     void Loop();
@@ -102,6 +106,8 @@ private:
     void PollCached(const RitualWindow& w, ScanSnapshot& s);
     void Locate(const RitualWindow& w, ScanSnapshot& s, bool allowFull);
     bool LocateByName(const RitualWindow& w, ScanSnapshot& s, bool allowFull);
+    bool LocateHidden(const RitualWindow& w, ScanSnapshot& s, bool allowFull);
+    std::string LabelOf(uintptr_t button);
     bool FindToggleByName(uintptr_t window, const RitualWindow& w, ScanSnapshot& s);
     void FindToggleByShape(uintptr_t level, const RitualWindow& w, ScanSnapshot& s, int& visited);
     void Walk(uintptr_t root, int budget, bool leaves, std::vector<UiCandidate>& out, int& visited);

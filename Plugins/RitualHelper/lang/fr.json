@@ -37,6 +37,7 @@
   "scanline_button": "bouton : {state}",
   "scanline_hourglass": "sablier : {state}",
   "state_found": "trouvé",
+  "state_hidden": "masqué jusqu'à l'activation du mode différé",
   "scanline_no_window": "aucune fenêtre des Faveurs ouverte",
   "no_price": "aucun prix",
   "category_currency": "Objets monétaires",
