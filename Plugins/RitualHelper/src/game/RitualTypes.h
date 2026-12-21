@@ -21,13 +21,13 @@ struct ScreenRect {
 
 // One reward in the Favours window.
 struct RitualReward {
-    std::string name;      // unique name for uniques, else the base type (localized, UTF-8)
+    std::string name;      // the item's own name (a unique's, an identified rare's), else the base type (localized, UTF-8)
     // The English name the host prices the item by (LookupPriceByItem, desktop 371+): the item
     // list and prices match by it in every game language. Empty on an older host or when the
     // host could not name it: `name` is used then.
     std::string englishName;
     std::string path;      // Metadata/Items/... (ASCII id)
-    bool  unique = false;  // Rarity == Unique
+    bool  unique = false;  // a unique with a name of its own (RitualScanner::IsNamedUnique)
     int   stack = 1;
     int   slotX = 0, slotY = 0;
     ScreenRect rect;

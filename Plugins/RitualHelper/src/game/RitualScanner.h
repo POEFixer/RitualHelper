@@ -117,6 +117,7 @@ private:
     void MaybeRebuildCatalog();
     void RefreshDeferText();
     std::string EnglishNameOf(const PluginSDK::InventoryItem& item, const std::string& shown);
+    bool IsNamedUnique(const PluginSDK::InventoryItem& item, const std::string& englishName) const;
     void WriteDumpNow(const std::filesystem::path& file);
 
     const PluginSDK::Context* m_ctx = nullptr;

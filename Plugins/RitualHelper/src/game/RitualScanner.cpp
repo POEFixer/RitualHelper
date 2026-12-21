@@ -322,7 +322,7 @@ bool RitualScanner::ReadWindow(RitualWindow& out, uint64_t* scanStamp, bool* has
         r.name = !it.UniqueName.empty() ? it.UniqueName : it.BaseTypeName;
         r.path = it.Path;
         r.englishName = EnglishNameOf(it, r.name);
-        r.unique = it.Rarity == 3;
+        r.unique = IsNamedUnique(it, r.englishName);
         r.stack = std::max(1, it.StackCount);
         r.slotX = it.SlotX;
         r.slotY = it.SlotY;
@@ -688,6 +688,20 @@ std::string RitualScanner::EnglishNameOf(const PluginSDK::InventoryItem& item, c
     // "" (the host could not name it yet) is not kept: the next read asks again.
     m_englishNames.Store(item.Address, item.Path, shown, english);
     return english;
+}
+
+// Whether the item is a unique with a name of its own, which alone may take a unique item's price.
+// The snapshot's Rarity is always 0 and its UniqueName is no proof: an identified rare has one too
+// (its random two-word name).
+bool RitualScanner::IsNamedUnique(const PluginSDK::InventoryItem& item, const std::string& englishName) const {
+    // Without a name of its own it could only take its base's price, which is the dearest unique's
+    // on that base: a guess no tribute is spent on.
+    if (item.UniqueName.empty()) return false;
+    // The host names a unique by its own name and any other item by its base type.
+    if (!englishName.empty()) return NameKey(englishName) == NameKey(item.UniqueName);
+    // An older host, or an item it could not name yet: the rarity on the item. 0 (it could not be
+    // read) is no unique for now; the next read asks again.
+    return item.Address != 0 && m_ctx->Inventory.ReadItemRarity(item.Address) == 3;
 }
 
 void RitualScanner::MaybeRebuildCatalog() {

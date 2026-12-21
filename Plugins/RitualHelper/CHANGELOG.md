@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.6.5
+
+- Unique rewards have a price: it is shown on a highlighted unique in the Favours window and in the settings lists, and Defer by value counts it. With a Minimum value set, DEFER now also defers uniques worth at least that much. Before, a unique was deferred only when ticked by name.
+- A rare reward never takes the price of a unique on the same base, and a unique the program cannot name gets no price instead of a guess.
+
 ## 1.6.4
 
 - Fixed "Favours window found, but its buttons were not recognised": some Favours windows hide the button under the reward grid until defer mode is on (the hourglass shows a padlock there). DEFER now switches defer mode on by itself in such a window and defers the rewards as usual.
