@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.6.6
+
+- The item list has the uniques of Path of Exile 2 1.0 (such as Vow of Naoma and Molten Tenet).
+- Uniques the game renamed go by their name in the game: The Biting Gale (was Kingsguard), Molten Tenet (Infernoclasp), Vow of Naoma (The Dancing Mirage), Reverie (Husk of Dreams), Pledge of Absolution (Aerisvane's Wings), Splinter of Lorrata and Horns of Brynden. What you had ticked under an old name stays ticked under the new one.
+- Eshtera's Path, Safrin's Resolve, Zaida's Longevity and the renamed uniques have a price also on POEFixer 417 and older.
+
 ## 1.6.5
 
 - Unique rewards have a price: it is shown on a highlighted unique in the Favours window and in the settings lists, and Defer by value counts it. With a Minimum value set, DEFER now also defers uniques worth at least that much. Before, a unique was deferred only when ticked by name.

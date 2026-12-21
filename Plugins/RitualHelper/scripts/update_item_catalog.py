@@ -13,12 +13,15 @@ items). Run it after a league or patch adds new currency or uniques:
 The script uses only the Python standard library and the public poe2scout API. It
 merges every league it reads (an event league often has no unique data of its own),
 keeps each name once, and writes the header with non-ASCII bytes escaped so the file
-compiles the same under any source code page.
+compiles the same under any source code page. A unique an older league lists under a
+name the game has replaced since goes by the name the game shows now
+(POEFixer/game_client/UniqueShownNames.generated.h).
 """
 
 import argparse
 import json
 import pathlib
+import re
 import sys
 import time
 import urllib.parse
@@ -57,6 +60,7 @@ CATEGORIES = [
     ("UniqueSanctum", "sanctum", "unique"),
 ]
 
+SHOWN_NAMES = pathlib.Path(__file__).resolve().parents[3] / "POEFixer/game_client/UniqueShownNames.generated.h"
 MAX_PAGES = 20
 PER_PAGE = 250
 
@@ -85,7 +89,15 @@ def softcore_leagues():
     return leagues
 
 
-def collect(league, scout_cat, kind, sink):
+def shown_names():
+    """{old or internal unique name: the name the game shows}, the ASCII rows of SHOWN_NAMES."""
+    rows = re.findall(r'^\{"([^"\\]+)", "([^"\\]+)"\},$', SHOWN_NAMES.read_text(encoding="ascii"), re.M)
+    if len(rows) < 20:
+        raise RuntimeError(f"{SHOWN_NAMES} was not read right: {len(rows)} rows")
+    return dict(rows)
+
+
+def collect(league, scout_cat, kind, sink, shown):
     quoted = urllib.parse.quote(league)
     endpoint = "Currencies" if kind == "currency" else "Uniques"
     name_key = "Text" if kind == "currency" else "Name"
@@ -97,6 +109,8 @@ def collect(league, scout_cat, kind, sink):
         for item in items:
             name = (item or {}).get(name_key) or ""
             name = name.strip()
+            if kind == "unique":
+                name = shown.get(name, name)
             if name and len(name.encode("utf-8")) <= 96:
                 sink.add(name)
         pages = int((body or {}).get("Pages") or 0)
@@ -137,10 +151,11 @@ def main():
         print("no leagues to read", file=sys.stderr)
         return 1
 
+    shown = shown_names()
     names = {enum: set() for enum, _, _ in CATEGORIES}
     for league in leagues:
         for enum, scout_cat, kind in CATEGORIES:
-            collect(league, scout_cat, kind, names[enum])
+            collect(league, scout_cat, kind, names[enum], shown)
             time.sleep(0.15)
         print(f"read {league}", file=sys.stderr)
 

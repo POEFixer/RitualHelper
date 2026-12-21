@@ -2,10 +2,12 @@
 // Copyright (C) Omer Faruk ARPA and POEFixer contributors. Licensed under GPL-3.0 (see LICENSE).
 #include "Settings.h"
 
+#include "data/ItemCatalog.h"
 #include "game/Text.h"
 
 #include "../lib/nlohmann/json.hpp"
 #include "../../../POEFixer/core/FileIO.h"
+#include "../../../POEFixer/game_client/UniqueShownNames.h"
 
 #include <algorithm>
 #include <cmath>
@@ -19,6 +21,17 @@ namespace RitualHelper {
 namespace {
 
 using json = nlohmann::json;
+
+// A tick saved under a name the item list no longer has, because the game renamed the unique
+// ("Kingsguard" is The Biting Gale since Path of Exile 2 1.0): its name now. A name the list has
+// stays as it is, also when a renamed unique shares it (the fragment "Deadly Fate").
+std::string CurrentTickName(std::string name) {
+    const std::string_view shown = GameData::UniqueShownNames::Of(name);
+    if (shown == name) return name;
+    for (const CatalogEntry& entry : kItemCatalog)
+        if (name == entry.name) return name;
+    return std::string(shown);
+}
 
 // Type-checked reads: json::value() throws on a type mismatch, these never do.
 bool ReadBool(const json& j, const char* key, bool& out) {
@@ -106,7 +119,7 @@ LoadResult Settings::Load(const std::filesystem::path& pluginDir) {
             std::unordered_set<std::string> seen;
             for (const auto& e : *it) {
                 if (!e.is_string()) continue;
-                std::string s = e.get<std::string>();
+                std::string s = CurrentTickName(e.get<std::string>());
                 if (s.empty() || s.size() > kMaxNameBytes || selectedItems.size() >= kMaxSelected) continue;
                 if (seen.insert(NameKey(s)).second) selectedItems.push_back(std::move(s));
             }

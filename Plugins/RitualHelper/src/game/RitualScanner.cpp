@@ -6,6 +6,7 @@
 #include "UiLocator.h"
 
 #include "../../../../POEFixer/core/FileIO.h"
+#include "../../../../POEFixer/game_client/UniqueShownNames.h"
 
 #include <Windows.h>
 
@@ -323,6 +324,12 @@ bool RitualScanner::ReadWindow(RitualWindow& out, uint64_t* scanStamp, bool* has
         r.path = it.Path;
         r.englishName = EnglishNameOf(it, r.name);
         r.unique = IsNamedUnique(it, r.englishName);
+        if (r.unique) {
+            // POEFixer 417 and older name some uniques by an internal name ("Kingsguard" for The
+            // Biting Gale); the prices and the item list know the one the game shows.
+            r.name = std::string(GameData::UniqueShownNames::Of(r.name));
+            r.englishName = std::string(GameData::UniqueShownNames::Of(r.englishName));
+        }
         r.stack = std::max(1, it.StackCount);
         r.slotX = it.SlotX;
         r.slotY = it.SlotY;
