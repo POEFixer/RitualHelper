@@ -1,21 +1,23 @@
 # Ritual Helper
 
-Current version: 1.6.6
+Current version: 1.6.7
 
 Requires POE2Fixer 364 or newer.
 
 Ritual Helper highlights the rewards you want in the Ritual **Favours** window and
-defers them with one click, so valuable items wait for a later ritual instead of
-slipping by.
+defers them with one click or a hotkey, so valuable items wait for a later ritual
+instead of slipping by.
 
 ## What you get
 
 - **Highlights** - every reward that will be deferred gets a coloured frame, with its
   price (the whole stack) in the corner.
-- **One-click defer** - a **DEFER (N)** button appears next to the hourglass. It
-  switches defer mode on, clicks each highlighted reward and confirms. Right-click,
-  Esc or moving the mouse stops it at any time; afterwards the cursor returns where
-  it was.
+- **One-click defer** - a **DEFER** button with the number of rewards appears next to
+  the hourglass. It switches defer mode on, clicks each highlighted reward and
+  confirms. Right-click, Esc or moving the mouse stops it at any time; afterwards the
+  cursor returns where it was.
+- **Hotkey** - a key or an extra mouse button of your choice does the same, without
+  aiming at the button.
 - **Pick by name** - tick items in a searchable list of currency, omens, essences,
   runes, fragments, gems and all uniques, sorted by price within each category.
 - **Pick by value** - optionally defer any revealed reward worth at least a set
@@ -28,7 +30,8 @@ slipping by.
 2. Under **Items to defer**, tick what you want (search finds any item; a name the
    list does not know, such as an event reward, can be ticked as typed). Or set a
    **Minimum value**.
-3. Open a ritual's Favours window. The rewards to defer are framed; press **DEFER**.
+3. Open a ritual's Favours window. The rewards to defer are framed; press **DEFER**
+   or your hotkey (**Clicking > Defer hotkey**).
 
 ## Settings
 
@@ -48,6 +51,10 @@ slipping by.
   league and the source.
 
 **Clicking**
+- *Defer hotkey* - does what the DEFER button does while a Favours window is open. Not
+  set at first; the button shows the key once you set one. Pick a key the game does not
+  use (a function key, an extra mouse button). The left and right mouse buttons, Esc,
+  Ctrl, Shift, Alt and the Windows keys cannot be used.
 - *Time per click* - how long the cursor rests on each reward around its click
   (120-800 ms). Raise it if rewards are skipped on a slow connection.
 

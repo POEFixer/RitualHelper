@@ -83,7 +83,13 @@
     <ClInclude Include="src\game\UiLocator.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="src\input\PressTrackers.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
     <ClInclude Include="src\input\Win32Input.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="src\ui\DeferButton.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="src\ui\UiText.h">

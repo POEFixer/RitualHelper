@@ -267,7 +267,27 @@ void RitualHelperPlugin::DrawSectionClicking() {
     Ui::Heading(ICON_FA_HAND_POINTER, I18n::Tr("click_heading"));
     {
         const char* timeLabel = I18n::Tr("click_time");
-        const Ui::LabelColumn col({timeLabel});
+        const char* keyLabel = I18n::Tr("click_hotkey");
+        const Ui::LabelColumn col({keyLabel, timeLabel});
+        col.RowNoWidth(keyLabel);
+        const std::string keyTip = I18n::TrF("click_hotkey_tip", { { "button", I18n::Tr("button_defer") } });
+        int key = s.deferKey;
+        if (Ui::HotkeyCapture("##deferKey", &key, keyTip.c_str())) {
+            m_refusedKey = IsAllowedHotkey(key) ? 0 : key;
+            if (m_refusedKey == 0) {
+                s.deferKey = key;
+                changed = true;
+            }
+        } else if (Ui::IsCapturingHotkey()) {
+            m_refusedKey = 0;  // another key is being picked
+        }
+        if (m_refusedKey != 0) {
+            ImGui::PushStyleColor(ImGuiCol_Text, ReadableWarning());
+            ImGui::PushTextWrapPos(0.0f);
+            ImGui::TextUnformatted(I18n::TrF("click_hotkey_refused", { { "key", Ui::KeyName(m_refusedKey) } }).c_str());
+            ImGui::PopTextWrapPos();
+            ImGui::PopStyleColor();
+        }
         const std::string ms = SliderFormat(I18n::Tr("unit_ms"));
         changed |= Ui::SliderIntRow(col, timeLabel, "##clickPause", &s.clickPauseMs, kClickPauseMinMs,
                                     kClickPauseMaxMs, ms.c_str(), I18n::Tr("click_time_tip"));

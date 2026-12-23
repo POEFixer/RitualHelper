@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.6.7
+
+- New: a hotkey for DEFER. Set it under Clicking > Defer hotkey (a key or an extra mouse button); while a Favours window is open it does what the button does, and the button shows the key.
+- Fixed: DEFER could need a second press. Clicking the button could take the input focus from the game, and the plugin's first click was then spent on giving it back, so defer mode stayed off. The game now gets its focus back before the first click.
+- A press counts when the mouse slips slightly off the button, a run waits until your hand rests after the click, and a small nudge of the mouse no longer stops it (a real movement still does).
+- The cursor is put back only when the plugin has moved it, and never after you switched to another program.
+- The button is redrawn: larger, with a thick bronze frame, the number of rewards on a badge, and clear hover and pressed looks. The progress of a run is a bar in its place, and messages have the same style.
+
 ## 1.6.6
 
 - The item list has the uniques of Path of Exile 2 1.0 (such as Vow of Naoma and Molten Tenet).

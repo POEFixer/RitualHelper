@@ -10,10 +10,19 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <cstdlib>
 #include <string>
 #include <vector>
 
 namespace RitualHelper {
+
+// The window in front, which is the one the game's input needs to be: a click that lands on a game
+// window in the background only brings it to the front.
+enum class FrontWindow {
+    Game,
+    Ours,   // a window of this program (the overlay takes the front when it is clicked)
+    Other,  // another program's, or none (while Windows passes the focus on)
+};
 
 // Everything the sequence does to the real mouse/keyboard.
 class InputPort {
@@ -27,11 +36,12 @@ public:
     virtual void RestoreCursor(int sx, int sy) = 0;
     virtual bool RightButtonDown() = 0;
     virtual bool EscapeDown() = 0;
+    virtual void FocusGame() = 0;               // asks Windows to bring the game window to the front
 };
 
 // What the rest of the plugin knows this frame.
 struct SequenceView {
-    bool       foreground = false;
+    FrontWindow front = FrontWindow::Other;
     bool       menuVisible = false;   // the overlay's own menu is open
     bool       windowOpen = false;    // the latest scan still sees the Favours window
     int64_t    scanAgeMs = 0;         // age of that scan
@@ -80,6 +90,13 @@ public:
     static constexpr int64_t kVerifyTimeoutMs = 2500;
     static constexpr int64_t kMaxScanAgeMs = 700;
     static constexpr int     kCursorSlackPx = 4;
+    // A hand resting on the mouse nudges the cursor: up to this far off the target it is put back,
+    // at most kMaxReaims times per click. Further away the player moved it, which stops the run.
+    static constexpr int     kNudgePx = 24;
+    static constexpr int     kMaxReaims = 3;
+    // The run takes the cursor only once the hand that pressed DEFER has come to rest this long.
+    static constexpr int64_t kCursorRestMs = 60;
+    static constexpr int     kRestSlackPx = 2;
     static constexpr int64_t kButtonGraceMs = 600;
     // How long after DEFER was pressed a button read must be taken to say whether defer mode
     // is on: taking the overlay's click moves the game's focus, and a click that also reached
@@ -91,6 +108,9 @@ public:
     // game can leave defer mode at any moment (a refresh from the server), and outside it the
     // button under the grid offers all the Tribute and a reward click buys.
     static constexpr int64_t kClickFreshMs = 250;
+    // How long the run holds still, without a click, while the game is not in front.
+    static constexpr int64_t kFocusGraceMs = 1000;
+    static constexpr int64_t kFocusAskEveryMs = 50;
 
     bool IsRunning() const { return m_phase != Phase::Idle; }
     // How the last run ended (a key of lang/en.json and its arguments); empty while none ended.
@@ -120,6 +140,14 @@ public:
         m_watchdogAt = nowMs + std::min<int64_t>(60000, 5000 + perClick * static_cast<int64_t>(m_items.size() + 2));
         m_deferSeenMs = nowMs;
         m_startMs = nowMs;
+        m_decideFromMs = nowMs;
+        m_freshFromMs = 0;
+        m_awaySinceMs = -1;
+        m_focusAskMs = 0;
+        m_moved = false;
+        m_restX = m_savedX;
+        m_restY = m_savedY;
+        m_restSinceMs = nowMs;
         m_outcome = SequenceOutcome::None;
         m_status = {};
         m_phase = Phase::Decide;
@@ -137,39 +165,42 @@ public:
             Finish(in, SequenceOutcome::Cancelled, Loc::Key("status_cancelled"), nowMs);
             return;
         }
-        if (!v.foreground) { Finish(in, SequenceOutcome::Aborted, Loc::Key("status_lost_focus"), nowMs); return; }
         if (v.menuVisible) { Finish(in, SequenceOutcome::Aborted, Loc::Key("status_menu_opened"), nowMs); return; }
         if (!v.windowOpen || v.scanAgeMs > kMaxScanAgeMs) {
             Finish(in, SequenceOutcome::Aborted, Loc::Key("status_window_closed"), nowMs);
             return;
         }
         if (nowMs > m_watchdogAt) { Finish(in, SequenceOutcome::Aborted, Loc::Key("status_too_long"), nowMs); return; }
+        if (!GameInFront(nowMs, v, in)) return;
 
         switch (m_phase) {
             case Phase::Decide: {
-                // Only a button read taken kDecideSettleMs after the press says what the game shows
-                // now, and only a reward list asked for after the press says the planned rewards
-                // are still there (a reroll or a refresh from the server replaces them).
-                const bool settled = v.buttonPolledMs >= m_startMs + kDecideSettleMs && v.windowReadMs >= m_startMs &&
-                                     v.bottom != BottomMode::None;
+                // Only a button read taken kDecideSettleMs after the press (or after the game got the
+                // focus back) says what the game shows now, and only a reward list asked for after the
+                // press says the planned rewards are still there (a reroll or a refresh from the
+                // server replaces them).
+                const bool settled = v.buttonPolledMs >= m_decideFromMs + kDecideSettleMs &&
+                                     v.windowReadMs >= m_startMs && v.bottom != BottomMode::None;
+                const bool rested = CursorRested(nowMs, in);
                 if (settled && !v.planIntact) {
                     FinishRewardsChanged(in, nowMs);
                     return;
                 }
-                if (settled && v.bottom == BottomMode::DeferItem) {
-                    m_phase = Phase::Items;
+                if (settled && DeferModeOff(v.bottom) && !m_toggleKnown) {
+                    Finish(in, SequenceOutcome::Aborted, Loc::Key("status_defer_turned_off"), nowMs);
+                    return;
+                }
+                if (settled && rested) {
+                    m_phase = v.bottom == BottomMode::DeferItem ? Phase::Items : Phase::Toggle;
                     m_sub = Sub::Move;
                     m_deferSeenMs = nowMs;
-                } else if (settled && DeferModeOff(v.bottom)) {
-                    if (!m_toggleKnown) {
-                        Finish(in, SequenceOutcome::Aborted, Loc::Key("status_defer_turned_off"), nowMs);
-                        return;
+                    if (m_haveCursor && !m_moved) {  // it returns to where the hand left it
+                        m_savedX = m_restX;
+                        m_savedY = m_restY;
                     }
-                    m_phase = Phase::Toggle;
-                    m_sub = Sub::Move;
-                    m_deferSeenMs = nowMs;
-                } else if (nowMs - m_startMs > kDecideTimeoutMs) {
-                    Finish(in, SequenceOutcome::Aborted, Loc::Key("status_buttons_unknown"), nowMs);
+                } else if (nowMs - m_decideFromMs > kDecideTimeoutMs) {
+                    if (settled) Finish(in, SequenceOutcome::Cancelled, Loc::Key("status_mouse_moved"), nowMs);
+                    else Finish(in, SequenceOutcome::Aborted, Loc::Key("status_buttons_unknown"), nowMs);
                 }
                 break;
             }
@@ -180,6 +211,13 @@ public:
                     FinishRewardsChanged(in, nowMs);
                     return;
                 }
+                // Defer mode came on meanwhile: a click on the hourglass would switch it off.
+                if (m_sub != Sub::Post && v.bottom == BottomMode::DeferItem) {
+                    m_phase = Phase::Items;
+                    m_sub = Sub::Move;
+                    m_deferSeenMs = nowMs;
+                    return;
+                }
                 if (StepClick(nowMs, m_toggle, in, true)) {
                     m_phase = Phase::Verify;
                     m_verifyAfterSeq = v.buttonPollSeq;
@@ -187,7 +225,9 @@ public:
                 }
                 break;
             case Phase::Verify:
-                // Only a button read taken after the toggle click counts.
+                // Only a button read taken after the toggle click counts. The hourglass is never clicked
+                // a second time: a game that stutters can handle the first click late, the second one
+                // would then switch defer mode off again, and the clicks on the rewards would buy them.
                 if (v.buttonPollSeq > m_verifyAfterSeq && v.bottom == BottomMode::DeferItem) {
                     m_phase = Phase::Items;
                     m_sub = Sub::Move;
@@ -244,6 +284,57 @@ private:
     // PoE2 1.0 Favours windows show it only in defer mode, BottomMode::Hidden).
     static bool DeferModeOff(BottomMode b) { return b == BottomMode::OfferTribute || b == BottomMode::Hidden; }
 
+    // True while the game's window is in front. Clicking DEFER can bring the overlay window to the
+    // front, and the next click on the game would then be spent on bringing the game back: the focus
+    // is given back first, and nothing is clicked until the game has it. The switch passes through
+    // moments without any front window, so only a longer loss (another program) stops the run.
+    bool GameInFront(int64_t nowMs, const SequenceView& v, InputPort& in) {
+        if (v.front == FrontWindow::Game) {
+            if (m_awaySinceMs >= 0) Resume(nowMs);
+            return true;
+        }
+        if (m_awaySinceMs < 0) m_awaySinceMs = nowMs;
+        if (nowMs - m_awaySinceMs > kFocusGraceMs) {
+            m_moved = false;  // the player works in another window now: the cursor is theirs
+            Finish(in, SequenceOutcome::Aborted, Loc::Key("status_lost_focus"), nowMs);
+            return false;
+        }
+        if (v.front == FrontWindow::Ours && nowMs >= m_focusAskMs) {
+            m_focusAskMs = nowMs + kFocusAskEveryMs;
+            in.FocusGame();
+        }
+        return false;
+    }
+
+    // The game is back in front: it takes input a moment later, and the switch may have ended defer
+    // mode, so whatever was read before it no longer counts.
+    void Resume(int64_t nowMs) {
+        const int64_t away = nowMs - m_awaySinceMs;
+        m_awaySinceMs = -1;
+        m_freshFromMs = nowMs + kDecideSettleMs;
+        m_deadline = std::max(m_deadline, m_freshFromMs);
+        m_verifyUntil += away;
+        m_watchdogAt += away;
+        m_deferSeenMs = nowMs;
+        if (m_phase == Phase::Decide || (m_phase == Phase::Toggle && m_sub != Sub::Post)) {
+            m_phase = Phase::Decide;
+            m_sub = Sub::Move;
+            m_decideFromMs = nowMs;
+        }
+    }
+
+    // Whether the cursor has been still for kCursorRestMs.
+    bool CursorRested(int64_t nowMs, InputPort& in) {
+        int x = 0, y = 0;
+        if (!in.GetCursor(x, y)) return true;
+        if (std::max(std::abs(x - m_restX), std::abs(y - m_restY)) > kRestSlackPx) {
+            m_restX = x;
+            m_restY = y;
+            m_restSinceMs = nowMs;
+        }
+        return nowMs - m_restSinceMs >= kCursorRestMs;
+    }
+
     // True when the step may proceed. A button read that briefly finds nothing (the
     // scanner is re-locating it) only pauses the step; a definite wrong state, or no
     // read for kButtonGraceMs, stops the sequence.
@@ -270,7 +361,9 @@ private:
                LocText(Loc::Key("status_rewards_changed"), {}, { { "button", Loc::Key("button_defer") } }), nowMs);
     }
 
-    static bool Recent(int64_t nowMs, const SequenceView& v) { return v.buttonPolledMs >= nowMs - kClickFreshMs; }
+    bool Recent(int64_t nowMs, const SequenceView& v) const {
+        return v.buttonPolledMs >= std::max(nowMs - kClickFreshMs, m_freshFromMs);
+    }
 
     // Move, let the cursor settle, click, wait. True once the wait after the click is over.
     // mayClick false holds the click with the cursor in place (no recent read of the button);
@@ -283,15 +376,24 @@ private:
                     return false;
                 }
                 in.MoveTo(m_tx, m_ty);
+                m_moved = true;
                 m_deadline = nowMs + m_settleMs;
+                m_reaims = 0;
                 m_sub = Sub::Settle;
                 return false;
             }
             case Sub::Settle: {
                 if (nowMs < m_deadline) return false;
                 int cx = 0, cy = 0;
-                if (!in.GetCursor(cx, cy) || cx < m_tx - kCursorSlackPx || cx > m_tx + kCursorSlackPx ||
-                    cy < m_ty - kCursorSlackPx || cy > m_ty + kCursorSlackPx) {
+                const bool known = in.GetCursor(cx, cy);
+                const int off = known ? std::max(std::abs(cx - m_tx), std::abs(cy - m_ty)) : 0;
+                if (known && off > kCursorSlackPx && off <= kNudgePx && m_reaims < kMaxReaims) {
+                    ++m_reaims;
+                    in.MoveTo(m_tx, m_ty);
+                    m_deadline = nowMs + m_settleMs;
+                    return false;
+                }
+                if (!known || off > kCursorSlackPx) {
                     // The player moved the mouse: never click somewhere unplanned.
                     Finish(in, SequenceOutcome::Cancelled, Loc::Key("status_mouse_moved"), nowMs);
                     return false;
@@ -320,7 +422,7 @@ private:
         m_outcome = outcome;
         m_status = status;
         m_finishedAt = nowMs;
-        if (m_haveCursor) in.RestoreCursor(m_savedX, m_savedY);
+        if (m_haveCursor && m_moved) in.RestoreCursor(m_savedX, m_savedY);
         m_haveCursor = false;
     }
 
@@ -336,6 +438,14 @@ private:
     uint64_t m_verifyAfterSeq = 0;
     int64_t m_deferSeenMs = 0;
     int64_t m_startMs = 0;
+    int64_t m_decideFromMs = 0;   // the press, or when the game got the focus back after it
+    int64_t m_freshFromMs = 0;    // after the focus came back: a reward is clicked on a later read only
+    int64_t m_awaySinceMs = -1;   // since when the game is not in front (-1: it is)
+    int64_t m_focusAskMs = 0;     // when the focus may be asked for again
+    bool m_moved = false;         // the run has moved the cursor, so it puts it back at the end
+    int m_reaims = 0;
+    int m_restX = 0, m_restY = 0;
+    int64_t m_restSinceMs = 0;
     int m_savedX = 0, m_savedY = 0;
     bool m_haveCursor = false;
     SequenceOutcome m_outcome = SequenceOutcome::None;

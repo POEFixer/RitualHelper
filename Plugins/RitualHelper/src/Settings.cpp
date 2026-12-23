@@ -4,6 +4,7 @@
 
 #include "data/ItemCatalog.h"
 #include "game/Text.h"
+#include "input/PressTrackers.h"
 
 #include "../lib/nlohmann/json.hpp"
 #include "../../../POEFixer/core/FileIO.h"
@@ -109,6 +110,9 @@ LoadResult Settings::Load(const std::filesystem::path& pluginDir) {
         ReadInt(j, "min_value_unit", minValueUnit, 0, 1);
         ReadInt(j, "price_display_unit", priceDisplayUnit, 0, 1);
         ReadInt(j, "click_pause_ms", clickPauseMs, kClickPauseMinMs, kClickPauseMaxMs);
+        double key = 0.0;
+        if (ReadNumber(j, "defer_key", key) && key >= 0.0 && key <= 255.0 && IsAllowedHotkey(static_cast<int>(key)))
+            deferKey = static_cast<int>(key);
 
         ReadBool(j, "dry_run", dryRun);
         if (!ReadBool(j, "show_scan_status", showScanStatus))
@@ -157,6 +161,7 @@ std::string Settings::ToText() const {
     j["min_value_unit"] = minValueUnit;
     j["price_display_unit"] = priceDisplayUnit;
     j["click_pause_ms"] = clickPauseMs;
+    j["defer_key"] = deferKey;
     j["dry_run"] = dryRun;
     j["show_scan_status"] = showScanStatus;
     return j.dump(2, ' ', false, json::error_handler_t::replace);

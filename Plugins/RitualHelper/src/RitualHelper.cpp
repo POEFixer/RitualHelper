@@ -1,5 +1,5 @@
 // Ritual Helper - a POEFixer plugin that highlights the Ritual rewards you want and
-// defers them with one click.
+// defers them with one click or a hotkey.
 //
 // Originally created by Omer Faruk ARPA (https://github.com/omrfarukarpa/poefixer-ritual-helper).
 // Maintained by POEFixer since October 2026.
@@ -28,9 +28,9 @@
 POEFIXER_PLUGIN_INFO(
     "RitualHelper",
     "Ritual Helper",
-    "1.6.6",
+    "1.6.7",
     "Omer Faruk ARPA, POEFixer",
-    "Highlights the Ritual rewards you want in the Favours window, shows their prices and defers them all with one click.")
+    "Highlights the Ritual rewards you want in the Favours window, shows their prices and defers them all with one click or a hotkey.")
 
 // Fills Dear ImGui's word-wrap character classes; declared in imgui_internal.h,
 // which this plugin does not otherwise need.
@@ -179,7 +179,7 @@ void RitualHelperPlugin::TickSequence(int64_t nowMs) {
     if (!m_sequence.IsRunning()) return;
     const auto snap = m_scanner.Latest();
     SequenceView v;
-    v.foreground = ctx()->Game.IsForeground();
+    v.front = m_input.Front(ctx()->Game.IsForeground());
     v.menuVisible = ctx()->Game.IsMenuVisible();
     if (snap) {
         v.windowOpen = snap->windowOpen;
@@ -272,6 +272,7 @@ void RitualHelperPlugin::DrawUI() {
     // The click sequence runs first, whatever is drawn: it must be able to stop itself.
     TickSequence(now);
     SaveIfDue(now);
+    const bool hotkey = HotkeyPressed(now);  // every frame: a key held since before is no press
 
     const ImGuiIO& io = ImGui::GetIO();
     const bool active = m_settings.showOverlay && ctx()->Game.IsInGame() && ctx()->Game.IsForeground();
@@ -295,7 +296,7 @@ void RitualHelperPlugin::DrawUI() {
         SetCapture(false);
         return;
     }
-    DrawOverlay(*snap, now);
+    DrawOverlay(*snap, now, hotkey);
 }
 
 }  // namespace RitualHelper

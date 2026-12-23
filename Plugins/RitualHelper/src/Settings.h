@@ -39,6 +39,7 @@ struct Settings {
 
     // Clicking
     int clickPauseMs = 230;        // time per click of the sequence
+    int deferKey = 0;              // virtual-key code that does what the DEFER button does, 0 = none
 
     // Diagnostics
     bool dryRun = false;           // never click; show what would be deferred

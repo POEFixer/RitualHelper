@@ -8,6 +8,7 @@
 #include "game/DeferSequence.h"
 #include "game/LocText.h"
 #include "game/RitualScanner.h"
+#include "input/PressTrackers.h"
 #include "input/Win32Input.h"
 
 #include "../../../POEFixer/imgui/imgui.h"
@@ -55,13 +56,15 @@ private:
     bool HasDivineRate() const;
 
     // ui/Overlay.cpp
-    void DrawOverlay(const ScanSnapshot& snap, int64_t nowMs);
+    void DrawOverlay(const ScanSnapshot& snap, int64_t nowMs, bool hotkey);
     void DrawHighlights(const ScanSnapshot& snap, int64_t nowMs);
-    void DrawDeferButton(const ScanSnapshot& snap, int64_t nowMs);
-    void DrawPill(const ImVec2& anchor, const char* text, ImU32 textColor, bool alignRight);
+    // `hotkey`: the hotkey went down this frame; it does what a click on the button does.
+    void DrawDeferButton(const ScanSnapshot& snap, int64_t nowMs, bool hotkey);
+    void DrawPill(const ImVec2& anchor, const char* text, ImU32 textColor);
     void DrawScanStatusLine(const ScanSnapshot& snap);
     void SetCapture(bool on);
-    bool HardwareClickOn(const ImVec2& p0, const ImVec2& p1);
+    bool CursorOn(const ImVec2& p0, const ImVec2& p1, float margin) const;
+    bool HotkeyPressed(int64_t nowMs);
 
     // ui/SettingsUi.cpp
     void DrawSectionOverlay();
@@ -102,15 +105,15 @@ private:
 
     // Overlay input and feedback.
     bool m_captureOn = false;
-    bool m_pressActive = false;
-    bool m_hwWasDown = false;
-    bool m_hwPressedOn = false;
+    ButtonPress m_buttonPress;
+    HotkeyPress m_hotkeyPress;
     int64_t m_lastStartMs = 0;
     int64_t m_dryFlashUntil = 0;
     LocText m_notice;                // short result shown next to the button (translated when drawn)
     int64_t m_noticeUntil = 0;
 
     // Settings UI state.
+    int m_refusedKey = 0;                                 // the key last refused as the hotkey (its name is shown)
     std::string m_search;
     std::vector<std::string> m_catalogKeys;               // NameKey per catalog entry
     std::array<int, kCategoryCount> m_ticked{};

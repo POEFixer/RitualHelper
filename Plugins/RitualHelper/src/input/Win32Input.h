@@ -60,6 +60,23 @@ public:
 
     void RestoreCursor(int sx, int sy) override { ::SetCursorPos(sx, sy); }
 
+    // Which window is in front. With no game window known the caller's own check decides.
+    FrontWindow Front(bool gameByHost) const {
+        if (!m_hwnd) return gameByHost ? FrontWindow::Game : FrontWindow::Other;
+        const HWND front = ::GetForegroundWindow();
+        if (front == m_hwnd) return FrontWindow::Game;
+        DWORD pid = 0;
+        if (front) ::GetWindowThreadProcessId(front, &pid);
+        return pid == ::GetCurrentProcessId() ? FrontWindow::Ours : FrontWindow::Other;
+    }
+
+    // Windows lets a process hand the front over while one of its own windows has it, which is the
+    // only case the callers ask in.
+    void FocusGame() override {
+        if (!m_hwnd || !::IsWindow(m_hwnd)) return;
+        ::SetForegroundWindow(m_hwnd);
+    }
+
     bool RightButtonDown() override { return (::GetAsyncKeyState(VK_RBUTTON) & 0x8000) != 0; }
     bool EscapeDown() override { return (::GetAsyncKeyState(VK_ESCAPE) & 0x8000) != 0; }
 
