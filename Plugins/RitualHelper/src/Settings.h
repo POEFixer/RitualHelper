@@ -2,6 +2,8 @@
 // Copyright (C) Omer Faruk ARPA and POEFixer contributors. Licensed under GPL-3.0 (see LICENSE).
 #pragma once
 
+#include "game/ValueUnit.h"
+
 #include <filesystem>
 #include <string>
 #include <vector>
@@ -34,8 +36,8 @@ struct Settings {
     // What to defer
     std::vector<std::string> selectedItems;  // display names as the player ticked them
     double minValue = 0.0;         // 0 = value rule off
-    int    minValueUnit = 0;       // 0 Exalted, 1 Divine
-    int    priceDisplayUnit = 0;   // 0 Exalted, 1 Divine
+    ValueUnit minValueUnit = kDefaultValueUnit;
+    ValueUnit priceDisplayUnit = kDefaultValueUnit;
 
     // Clicking
     int clickPauseMs = 230;        // time per click of the sequence

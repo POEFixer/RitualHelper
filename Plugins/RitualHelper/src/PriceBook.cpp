@@ -17,12 +17,11 @@ PriceInfo QueryPrice(const PluginSDK::Context* ctx, const std::string& name) {
     if (!ctx || name.empty()) return p;
     const PluginSDK::PriceResult r = ctx->Prices.LookupPrice(name);
     if (!r.found) return p;
-    const double ex = std::isfinite(r.exalt) ? r.exalt : 0.0;
-    const double dv = std::isfinite(r.divine) ? r.divine : 0.0;
-    if (ex <= 0.0 && dv <= 0.0) return p;
+    p.chaos = std::isfinite(r.chaos) ? r.chaos : 0.0;
+    p.exalt = std::isfinite(r.exalt) ? r.exalt : 0.0;
+    p.divine = std::isfinite(r.divine) ? r.divine : 0.0;
+    if (p.chaos <= 0.0 && p.exalt <= 0.0 && p.divine <= 0.0) return {};
     p.found = true;
-    p.exalt = ex;
-    p.divine = dv;
     p.uniqueCategory = IsUniquePriceCategory(r.category.c_str());
     return p;
 }
@@ -58,8 +57,8 @@ std::shared_ptr<const CatalogPrices> CatalogPrices::Build(const PluginSDK::Conte
     }
     for (auto& list : out->sorted) {
         std::stable_sort(list.begin(), list.end(), [&](uint16_t a, uint16_t b) {
-            const double pa = out->perEntry[a].found ? out->perEntry[a].exalt : -1.0;
-            const double pb = out->perEntry[b].found ? out->perEntry[b].exalt : -1.0;
+            const double pa = out->perEntry[a].found ? out->perEntry[a].chaos : -1.0;
+            const double pb = out->perEntry[b].found ? out->perEntry[b].chaos : -1.0;
             return pa > pb;  // the generated catalog is alphabetical: ties keep that order
         });
     }

@@ -23,6 +23,8 @@ namespace {
 
 using json = nlohmann::json;
 
+constexpr int kSettingsVersion = 3;   // 3: prices in Chaos Orbs, the default since 1.6.8 (Exalted before)
+
 // A tick saved under a name the item list no longer has, because the game renamed the unique
 // ("Kingsguard" is The Biting Gale since Path of Exile 2 1.0): its name now. A name the list has
 // stays as it is, also when a renamed unique shares it (the fragment "Deadly Fate").
@@ -54,6 +56,14 @@ bool ReadNumber(const json& j, const char* key, double& out) {
 void ReadInt(const json& j, const char* key, int& out, int lo, int hi) {
     double v = 0.0;
     if (ReadNumber(j, key, v)) out = std::clamp(static_cast<int>(std::lround(std::clamp(v, -1e9, 1e9))), lo, hi);
+}
+
+// A number that names no currency leaves `out` as it is.
+void ReadUnit(const json& j, const char* key, ValueUnit& out) {
+    double v = 0.0;
+    if (!ReadNumber(j, key, v)) return;
+    for (const ValueUnit unit : kValueUnits)
+        if (v == static_cast<int>(unit)) out = unit;
 }
 
 }  // namespace
@@ -104,11 +114,19 @@ LoadResult Settings::Load(const std::filesystem::path& pluginDir) {
         }
         ReadInt(j, "scan_interval_ms", scanIntervalMs, kScanIntervalMinMs, kScanIntervalMaxMs);
 
+        // Before version 3 the default was Exalted, also for a file that names no currency.
+        double version = 0.0;
+        const bool exaltedDefault = !ReadNumber(j, "settings_version", version) || version < 3;
+        if (exaltedDefault) minValueUnit = priceDisplayUnit = ValueUnit::Exalted;
         double mv = 0.0;
         if (ReadNumber(j, "min_value", mv) || ReadNumber(j, "min_value_exalted", mv))  // 1.0 spelling
             minValue = std::clamp(mv, 0.0, kMinValueMax);
-        ReadInt(j, "min_value_unit", minValueUnit, 0, 1);
-        ReadInt(j, "price_display_unit", priceDisplayUnit, 0, 1);
+        ReadUnit(j, "min_value_unit", minValueUnit);
+        ReadUnit(j, "price_display_unit", priceDisplayUnit);
+        // Value settings nobody touched follow the new default; a minimum value or a currency the
+        // player set stays ("5 Exalted" must not become "5 Chaos").
+        if (exaltedDefault && minValue == 0.0 && minValueUnit == ValueUnit::Exalted && priceDisplayUnit == ValueUnit::Exalted)
+            minValueUnit = priceDisplayUnit = kDefaultValueUnit;
         ReadInt(j, "click_pause_ms", clickPauseMs, kClickPauseMinMs, kClickPauseMaxMs);
         double key = 0.0;
         if (ReadNumber(j, "defer_key", key) && key >= 0.0 && key <= 255.0 && IsAllowedHotkey(static_cast<int>(key)))
@@ -151,15 +169,15 @@ void Settings::KeepUnusableFile(const std::filesystem::path& path) {
 
 std::string Settings::ToText() const {
     json j;
-    j["settings_version"] = 2;
+    j["settings_version"] = kSettingsVersion;
     j["show_overlay"] = showOverlay;
     j["show_values"] = showValues;
     j["highlight_color"] = {highlight[0], highlight[1], highlight[2], highlight[3]};
     j["scan_interval_ms"] = scanIntervalMs;
     j["selected_items"] = selectedItems;
     j["min_value"] = minValue;
-    j["min_value_unit"] = minValueUnit;
-    j["price_display_unit"] = priceDisplayUnit;
+    j["min_value_unit"] = static_cast<int>(minValueUnit);
+    j["price_display_unit"] = static_cast<int>(priceDisplayUnit);
     j["click_pause_ms"] = clickPauseMs;
     j["defer_key"] = deferKey;
     j["dry_run"] = dryRun;

@@ -17,7 +17,7 @@ instead of slipping by.
 - **Pick by name** - tick items in a searchable list of currency, omens, essences,
   runes, fragments, gems and all uniques, sorted by price within each category.
 - **Pick by value** - optionally defer any revealed reward worth at least a set
-  number of Exalted or Divine Orbs.
+  number of Chaos, Exalted or Divine Orbs.
 
 ## How to use it
 
@@ -40,9 +40,9 @@ instead of slipping by.
   (150-2000 ms). With no window open the plugin looks about once a second.
 
 **Defer by value**
-- *Minimum value* and its unit - rewards worth at least this much are deferred too;
-  0 turns the rule off. Values count the whole stack.
-- *Show prices in* - Exalted or Divine for labels and lists.
+- *Minimum value* and its currency (Chaos, Exalted or Divine) - rewards worth at least
+  this much are deferred too; 0 turns the rule off. Values count the whole stack.
+- *Show prices in* - Chaos, Exalted or Divine for labels and lists.
 - Prices come from the overlay's price service: **Settings > Prices** chooses the
   league and the source.
 

@@ -5,6 +5,7 @@
 
 #include "RitualTypes.h"
 #include "Text.h"
+#include "ValueUnit.h"
 
 #include <string>
 #include <string_view>
@@ -13,29 +14,28 @@
 
 namespace RitualHelper {
 
-enum class ValueUnit : int { Exalted = 0, Divine = 1 };
-
 // One price answer for a name (per single item, not per stack).
-struct PriceInfo {
-    bool   found = false;
-    bool   uniqueCategory = false;  // the price belongs to a unique item
-    double exalt = 0.0;
-    double divine = 0.0;
+struct PriceInfo : ItemValue {
+    bool found = false;
+    bool uniqueCategory = false;  // the price belongs to a unique item
 };
 
 struct DeferRules {
     const std::unordered_set<std::string>* selectedKeys = nullptr;  // NameKey()s
     double    minValue = 0.0;  // 0 = value rule off
-    ValueUnit unit = ValueUnit::Exalted;
+    ValueUnit unit = kDefaultValueUnit;
 };
+
+// An orb's own price wobbles around 1 of its currency (a Chaos Orb is 0.9996 to 1.0006 chaos), so
+// a stack of ten counts for a minimum value of 10 all the same.
+inline constexpr double kPriceNoise = 0.001;
 
 struct DeferMatch {
     size_t reward = 0;          // index into RitualWindow::rewards
     bool   selected = false;    // ticked in the item list
     bool   byValue = false;     // reached the minimum value
     bool   priced = false;
-    double totalExalt = 0.0;    // the whole stack
-    double totalDivine = 0.0;
+    ItemValue total;            // the whole stack
 };
 
 // The base item of an unrevealed reward ("Hidden Item"; F13): the same path in every game
@@ -84,12 +84,11 @@ std::vector<DeferMatch> MatchDeferItems(const RitualWindow& win, const DeferRule
         const double stack = r.stack > 1 ? static_cast<double>(r.stack) : 1.0;
         if (p.found) {
             m.priced = true;
-            m.totalExalt = p.exalt * stack;
-            m.totalDivine = p.divine * stack;
+            m.total = p.Times(stack);
         }
         if (rules.minValue > 0.0 && m.priced) {
-            const double v = rules.unit == ValueUnit::Divine ? m.totalDivine : m.totalExalt;
-            m.byValue = v > 0.0 && v >= rules.minValue;
+            const double v = m.total.In(rules.unit);
+            m.byValue = v > 0.0 && v >= rules.minValue * (1.0 - kPriceNoise);
         }
         if (m.selected || m.byValue) out.push_back(m);
     }

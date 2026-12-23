@@ -51,9 +51,8 @@ private:
     void MarkDirty() { m_dirty = true; }
     void SaveIfDue(int64_t nowMs);
     PriceInfo PriceFor(const std::string& name);
-    // "12 ex" / "1.5 div" in the unit the settings show prices in (drawing thread).
-    std::string FormatValue(double totalExalt, double totalDivine) const;
-    bool HasDivineRate() const;
+    // "1.5 c" / "12 ex" / "1.5 div" in the unit the settings show prices in (drawing thread).
+    std::string FormatValue(const ItemValue& value) const;
 
     // ui/Overlay.cpp
     void DrawOverlay(const ScanSnapshot& snap, int64_t nowMs, bool hotkey);

@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.6.8
+
+- New: Chaos Orbs under Defer by value, both for the Minimum value and for Show prices in. Chaos is now the default.
+- A minimum value or a currency you had set stays as it was. If you never changed these settings, prices are now shown in Chaos; you can switch them back to Exalted.
+- The line under the prices also gives the Chaos rate: 1 Divine in Chaos and in Exalted.
+- With prices in Divine, an item too cheap for it shows its price in Chaos instead of "0.00 div", and the line under a small minimum value in Exalted gives it in Chaos instead of "0.00 Divine".
+- A stack worth exactly the minimum value counts: ten Chaos Orbs could miss a minimum of 10 Chaos, because their market price moves slightly around 1.
+
 ## 1.6.7
 
 - New: a hotkey for DEFER. Set it under Clicking > Defer hotkey (a key or an extra mouse button); while a Favours window is open it does what the button does, and the button shows the key.

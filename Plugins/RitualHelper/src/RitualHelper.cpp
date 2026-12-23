@@ -28,7 +28,7 @@
 POEFIXER_PLUGIN_INFO(
     "RitualHelper",
     "Ritual Helper",
-    "1.6.7",
+    "1.6.8",
     "Omer Faruk ARPA, POEFixer",
     "Highlights the Ritual rewards you want in the Favours window, shows their prices and defers them all with one click or a hotkey.")
 
@@ -132,17 +132,15 @@ PriceInfo RitualHelperPlugin::PriceFor(const std::string& name) {
     return m_prices.Lookup(ctx(), name);
 }
 
-bool RitualHelperPlugin::HasDivineRate() const {
-    return ctx()->Prices.GetRates().divineInChaos > 0.0f;
-}
-
-std::string RitualHelperPlugin::FormatValue(double ex, double div) const {
-    if (m_settings.priceDisplayUnit == 1 && div > 0.0) {
-        const std::string amount = div >= 100.0 ? Num("%.0f", div) : (div >= 10.0 ? Num("%.1f", div) : Num("%.2f", div));
-        return I18n::TrF("value_div", { { "amount", amount } });
+std::string RitualHelperPlugin::FormatValue(const ItemValue& value) const {
+    const ValueUnit unit = value.ShownIn(m_settings.priceDisplayUnit);
+    const std::string amount = AmountText(unit, value.In(unit));
+    switch (unit) {
+        case ValueUnit::Exalted: return I18n::TrF("value_ex", { { "amount", amount } });
+        case ValueUnit::Divine:  return I18n::TrF("value_div", { { "amount", amount } });
+        case ValueUnit::Chaos:   break;
     }
-    const std::string amount = ex >= 10.0 ? Num("%.0f", ex) : (ex >= 1.0 ? Num("%.1f", ex) : Num("%.2f", ex));
-    return I18n::TrF("value_ex", { { "amount", amount } });
+    return I18n::TrF("value_chaos", { { "amount", amount } });
 }
 
 void RitualHelperPlugin::EnsureSelectedKeys() {
@@ -171,7 +169,7 @@ void RitualHelperPlugin::UpdateMatches(const ScanSnapshot& snap) {
     DeferRules rules;
     rules.selectedKeys = &m_selectedKeys;
     rules.minValue = m_settings.minValue;
-    rules.unit = m_settings.minValueUnit == 1 ? ValueUnit::Divine : ValueUnit::Exalted;
+    rules.unit = m_settings.minValueUnit;
     m_matches = MatchDeferItems(snap.window, rules, [this](const std::string& name) { return PriceFor(name); });
 }
 

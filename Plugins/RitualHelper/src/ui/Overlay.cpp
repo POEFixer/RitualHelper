@@ -97,7 +97,7 @@ void RitualHelperPlugin::DrawHighlights(const ScanSnapshot& snap, int64_t nowMs)
         dl->AddRect(o0, o1, col, 3.0f, thick);
         const ImVec2 a(o0.x + thick, o0.y + thick);  // inner edge of the frame
         if (!m_settings.showValues || !m.priced) continue;
-        const std::string val = FormatValue(m.totalExalt, m.totalDivine);
+        const std::string val = FormatValue(m.total);
         const ImVec2 ts = ImGui::CalcTextSize(val.c_str());
         const float pad = Snap(fs * 0.2f);
         const ImVec2 p0(Snap(a.x), Snap(a.y));

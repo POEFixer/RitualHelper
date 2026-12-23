@@ -114,6 +114,7 @@
     <ClInclude Include="src\game\RitualTypes.h" />
     <ClInclude Include="src\game\Text.h" />
     <ClInclude Include="src\game\UiLocator.h" />
+    <ClInclude Include="src\game\ValueUnit.h" />
     <ClInclude Include="src\input\PressTrackers.h" />
     <ClInclude Include="src\input\Win32Input.h" />
     <ClInclude Include="src\ui\DeferButton.h" />

@@ -13,6 +13,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <iterator>
 #include <string>
 #include <vector>
 
@@ -27,7 +28,28 @@ int64_t NowMs() {
                std::chrono::steady_clock::now().time_since_epoch()).count();
 }
 
-constexpr int kUnitCount = 2;
+const char* UnitName(ValueUnit unit) {
+    switch (unit) {
+        case ValueUnit::Exalted: return I18n::Tr("unit_exalted");
+        case ValueUnit::Divine:  return I18n::Tr("unit_divine");
+        case ValueUnit::Chaos:   break;
+    }
+    return I18n::Tr("unit_chaos");
+}
+
+// A currency picker; true when the player chose another one.
+bool UnitCombo(const char* id, ValueUnit& unit) {
+    constexpr int kCount = static_cast<int>(std::size(kValueUnits));
+    const char* names[kCount] = {};   // every frame: the names follow the program language
+    int index = 0;
+    for (int i = 0; i < kCount; ++i) {
+        names[i] = UnitName(kValueUnits[i]);
+        if (kValueUnits[i] == unit) index = i;
+    }
+    if (!Ui::Combo(id, index, names, kCount)) return false;
+    unit = kValueUnits[index];
+    return true;
+}
 
 // Height of a scrolling list showing up to `rows` rows.
 float ListHeight(size_t rows, size_t maxRows) {
@@ -200,12 +222,11 @@ void RitualHelperPlugin::DrawSectionValue() {
     const char* minLabel = I18n::Tr("value_minimum");
     const char* showInLabel = I18n::Tr("value_show_in");
     const Ui::LabelColumn col({minLabel, showInLabel});
-    // Built every frame: the unit names follow the program language.
-    const char* const units[kUnitCount] = {I18n::Tr("unit_exalted"), I18n::Tr("unit_divine")};
 
     col.RowNoWidth(minLabel);
-    const float unitW = std::max(ImGui::CalcTextSize(units[0]).x, ImGui::CalcTextSize(units[1]).x) +
-                        st.FramePadding.x * 2.0f + ImGui::GetFrameHeight();
+    float unitW = 0.0f;
+    for (const ValueUnit unit : kValueUnits) unitW = std::max(unitW, ImGui::CalcTextSize(UnitName(unit)).x);
+    unitW += st.FramePadding.x * 2.0f + ImGui::GetFrameHeight();
     const float inputW = std::clamp(ImGui::GetContentRegionAvail().x - unitW - st.ItemSpacing.x, fs * 4.0f, fs * 8.0f);
     ImGui::SetNextItemWidth(inputW);
     if (ImGui::InputDouble("##minValue", &s.minValue, 0.0, 0.0, "%.2f")) {
@@ -215,16 +236,21 @@ void RitualHelperPlugin::DrawSectionValue() {
     Ui::Tip(I18n::Tr("value_minimum_tip"));
     ImGui::SameLine();
     ImGui::SetNextItemWidth(unitW);
-    if (Ui::Combo("##minUnit", s.minValueUnit, units, kUnitCount)) changed = true;
+    if (UnitCombo("##minUnit", s.minValueUnit)) changed = true;
     Ui::Tip(I18n::Tr("value_unit_tip"));
 
     const PluginSDK::PriceRates rates = ctx()->Prices.GetRates();
-    if (s.minValue > 0.0 && rates.divineInChaos > 0.0f && rates.exaltedInChaos > 0.0f) {
-        const double exPerDiv = static_cast<double>(rates.divineInChaos) / rates.exaltedInChaos;
-        const std::string eq =
-            s.minValueUnit == 1
-                ? I18n::TrF("value_about_exalted", { { "amount", Num("%.0f", s.minValue * exPerDiv) } })
-                : I18n::TrF("value_about_divine", { { "amount", Num("%.2f", s.minValue / exPerDiv) } });
+    const bool haveRates = rates.divineInChaos > 0.0f && rates.exaltedInChaos > 0.0f;
+    if (s.minValue > 0.0 && haveRates) {
+        const double inChaos = s.minValue * (s.minValueUnit == ValueUnit::Divine    ? rates.divineInChaos
+                                             : s.minValueUnit == ValueUnit::Exalted ? rates.exaltedInChaos
+                                                                                    : 1.0);
+        const ItemValue minimum{inChaos, inChaos / rates.exaltedInChaos, inChaos / rates.divineInChaos};
+        const ValueUnit other = EquivalentUnit(s.minValueUnit, minimum.divine);
+        const std::string amount = AmountText(other, minimum.In(other));
+        const std::string eq = other == ValueUnit::Exalted  ? I18n::TrF("value_about_exalted", { { "amount", amount } })
+                               : other == ValueUnit::Divine ? I18n::TrF("value_about_divine", { { "amount", amount } })
+                                                            : I18n::TrF("value_about_chaos", { { "amount", amount } });
         col.RowNoWidth("");
         ImGui::PushStyleColor(ImGuiCol_Text, Ui::Colors().TextSecondary);
         ImGui::TextUnformatted(eq.c_str());
@@ -232,7 +258,7 @@ void RitualHelperPlugin::DrawSectionValue() {
     }
 
     col.Row(showInLabel);
-    if (Ui::Combo("##displayUnit", s.priceDisplayUnit, units, kUnitCount)) changed = true;
+    if (UnitCombo("##displayUnit", s.priceDisplayUnit)) changed = true;
     Ui::Tip(I18n::Tr("value_display_unit_tip"));
 
     ImGui::Spacing();
@@ -240,10 +266,11 @@ void RitualHelperPlugin::DrawSectionValue() {
     if (ps.loaded) {
         const std::string count = std::to_string(ps.totalItems);
         const std::string line =
-            rates.divineInChaos > 0.0f && rates.exaltedInChaos > 0.0f
+            haveRates
                 ? I18n::TrF("value_prices_loaded_rate",
                             { { "count", count },
-                              { "rate", Num("%.0f", static_cast<double>(rates.divineInChaos) / rates.exaltedInChaos) } })
+                              { "chaos", AmountText(ValueUnit::Chaos, rates.divineInChaos) },
+                              { "exalted", Num("%.0f", static_cast<double>(rates.divineInChaos) / rates.exaltedInChaos) } })
                 : I18n::TrF("value_prices_loaded", { { "count", count } });
         Ui::Hint(line.c_str());
     } else {
@@ -313,7 +340,7 @@ bool RitualHelperPlugin::DrawItemRow(const char* name, const PriceInfo& price, i
     ImGui::PopStyleVar();
     ImGui::TableNextColumn();
     if (price.found) {
-        const std::string val = FormatValue(price.exalt, price.divine);
+        const std::string val = FormatValue(price);
         Ui::AlignRight(ImGui::CalcTextSize(val.c_str()).x);
         ImGui::AlignTextToFramePadding();
         ImGui::TextUnformatted(val.c_str());
@@ -404,7 +431,7 @@ void RitualHelperPlugin::DrawSelectedList() {
                 const PriceInfo p = PriceFor(name);
                 ImGui::AlignTextToFramePadding();
                 if (p.found) {
-                    const std::string val = FormatValue(p.exalt, p.divine);
+                    const std::string val = FormatValue(p);
                     Ui::AlignRight(ImGui::CalcTextSize(val.c_str()).x);
                     ImGui::TextUnformatted(val.c_str());
                 } else {
@@ -632,8 +659,7 @@ void RitualHelperPlugin::DrawSectionDiagnostics(const ScanSnapshot& snap) {
                 ImGui::TableNextColumn();
                 const PriceInfo p = UsablePrice(r, PriceFor(IdentityName(r)));
                 if (p.found) {
-                    const double k = r.stack > 1 ? r.stack : 1;
-                    ImGui::TextUnformatted(FormatValue(p.exalt * k, p.divine * k).c_str());
+                    ImGui::TextUnformatted(FormatValue(p.Times(r.stack > 1 ? r.stack : 1)).c_str());
                 } else {
                     ImGui::TextDisabled("%s", I18n::Tr("no_price"));
                 }
