@@ -13,9 +13,13 @@ instead of slipping by.
 - **Highlights** - every reward that will be deferred gets a coloured frame, with its
   price (the whole stack) in the corner.
 - **One-click defer** - a **DEFER** button with the number of rewards appears next to
-  the hourglass. It switches defer mode on, clicks each highlighted reward and
-  confirms. Right-click, Esc or moving the mouse stops it at any time; afterwards the
-  cursor returns where it was.
+  the hourglass. It switches defer mode on, clicks the highlighted rewards, the most
+  valuable first, and confirms. When defer mode is already on, it is switched off and on
+  once, so nothing selected before is taken out again. Right-click, Esc or moving the
+  mouse stops it at any time; afterwards the cursor returns where it was.
+- **The game's answer** - the message at the end counts what the game really deferred. It
+  refuses a reward when there is not enough Tribute, when the limit of deferred items is
+  reached, or when the reward is too cheap to defer again.
 - **Hotkey** - a key or an extra mouse button of your choice does the same, without
   aiming at the button.
 - **Pick by name** - tick items in a searchable list of currency, omens, essences,
