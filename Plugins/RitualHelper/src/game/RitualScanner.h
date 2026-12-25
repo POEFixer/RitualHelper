@@ -17,7 +17,6 @@
 #include <mutex>
 #include <string>
 #include <thread>
-#include <unordered_map>
 #include <vector>
 
 namespace RitualHelper {
@@ -32,7 +31,7 @@ struct ScanSnapshot {
 
     bool         windowOpen = false;
     RitualWindow window;
-    int64_t      windowReadMs = 0;   // when `window` was asked for (steady clock, ms)
+    int64_t      windowReadMs = 0;   // `window` is no older than this (steady clock, ms; RitualScanner::Iteration)
 
     // The button under the grid ("Offer Tribute" / "Defer Item").
     bool       bottomFound = false;
@@ -50,7 +49,6 @@ struct ScanSnapshot {
     int         lastWalkNodes = 0;
     float       lastWalkMs = 0.f;
     int         walks = 0;
-    float       lastInventoryMs = 0.f;
     LocText     note;                // why something is missing (a key: the drawing code translates it)
 };
 
@@ -90,9 +88,8 @@ private:
         // The hourglass was found by its control name (kDeferToggleName): checked again by
         // NamedTogglePlausible, not by the shape rules of a geometric pick.
         bool toggleByName = false;
-        // The bottom button is the element named kBottomButtonName (not a label found by its
-        // text): read through its child label, and hidden by the game it still says defer mode
-        // is off (BottomMode::Hidden) while its window is shown.
+        // The bottom button is the element named kBottomButtonName, not a label found by its text:
+        // only such a one can be read as BottomMode::Hidden.
         bool bottomByName = false;
     };
 

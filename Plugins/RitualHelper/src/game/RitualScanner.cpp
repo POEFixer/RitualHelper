@@ -66,6 +66,8 @@ void RitualScanner::Start(const PluginSDK::Context* ctx) {
     Stop();
     m_ctx = ctx;
     m_stop = false;
+    m_fast = false;  // a run cut short by switching the plugin off leaves it on
+    m_wake = false;
     m_cached = {};
     m_work = {};
     m_wasOpen = false;
@@ -220,7 +222,6 @@ void RitualScanner::Iteration() {
             bool tokens = false;
             const int64_t readAt = NowMs();
             const bool open = ReadWindow(w, &stamp, &tokens);
-            m_work.lastInventoryMs = static_cast<float>(NowMs() - t0 - kInventoryReadDelayMs);
             // How recent the list is (windowReadMs). A host without scan tokens: the request
             // time. With tokens, a list is new only when its token moved, and it is dated by the
             // last read that still saw the previous token (it was published after that read; any
@@ -234,7 +235,8 @@ void RitualScanner::Iteration() {
                 m_windowStampSeenAt = readAt;
             }
             if (!open) {
-                const bool changed = m_wasOpen || m_work.windowOpen;
+                // Published once: a closed state already told carries its note.
+                const bool changed = m_wasOpen || m_work.windowOpen || m_work.note.empty();
                 m_wasOpen = false;
                 m_work.windowOpen = false;
                 m_work.window = {};
@@ -244,7 +246,7 @@ void RitualScanner::Iteration() {
                 m_work.toggleFound = false;
                 m_work.note = Loc::Key("note_no_window");
                 m_englishNames.Clear();
-                if (changed || m_work.seq == 0) Publish(m_work);
+                if (changed) Publish(m_work);
                 return;
             }
             if (!m_wasOpen) {
@@ -272,7 +274,7 @@ void RitualScanner::Iteration() {
             m_lastSearchAt = NowMs();
             if (plan.allowFull) {
                 m_lastWalkAt = m_lastSearchAt;
-                // Nothing recognisable (for example a non-English client): look less often.
+                // Nothing recognisable (a non-English client on an older POEFixer): look less often.
                 m_walkBackoffMs = m_work.bottomFound ? 1500 : std::min(m_walkBackoffMs * 2, 12000);
             }
         }
@@ -385,8 +387,7 @@ void RitualScanner::PollCached(const RitualWindow& w, ScanSnapshot& s) {
             }
         } else if (windowShown && m_cached.bottomByName &&
                    m_ctx->Ui.GetControlName(m_cached.bottom) == kBottomButtonName) {
-            // The game hides the button inside its shown window: defer mode is off (PoE2 1.0
-            // shows it only in defer mode in some Favours windows). Never a place to click.
+            // Hidden inside its shown window: defer mode is off (BottomMode::Hidden).
             bottomOk = true;
             s.bottom = BottomMode::Hidden;
             s.bottomText.clear();
@@ -479,8 +480,7 @@ uintptr_t RitualScanner::FindPanel(uintptr_t from, const RitualWindow& w) {
     return third;
 }
 
-// The text a button shows: its own, else its first child label's. PoE2 1.0's tribute_button
-// holds none itself; its child label reads "Offer Tribute to the King" / "Defer Item".
+// The text a button shows: its own, else that of its first labelled child (ButtonLabel).
 std::string RitualScanner::LabelOf(uintptr_t button) {
     std::string own = m_ctx->Ui.GetText(button);
     if (!own.empty()) return own;
@@ -491,10 +491,9 @@ std::string RitualScanner::LabelOf(uintptr_t button) {
     return ButtonLabel(std::move(own), texts);
 }
 
-// Host 365+: the bottom button by the game's control name (kBottomButtonName), the same in
-// every client language: in the remembered window first, else (allowFull) the whole UI tree.
-// Its label (LabelOf) still says whether defer mode is on; a name-found button is never
-// provisional.
+// Host 365+: the bottom button by its control name (kBottomButtonName), in the remembered window
+// first, else (allowFull) in the whole UI tree. Its label (LabelOf) says whether defer mode is on;
+// a button found by name is never provisional.
 bool RitualScanner::LocateByName(const RitualWindow& w, ScanSnapshot& s, bool allowFull) {
     if (!m_ctx->Ui.HasFindElements()) return false;
     auto search = [&](uintptr_t root, int depth) {
@@ -524,12 +523,9 @@ bool RitualScanner::LocateByName(const RitualWindow& w, ScanSnapshot& s, bool al
     return allowFull && search(0, kNameTreeDepth);
 }
 
-// Host 365+: the bottom button the game hides inside the shown Favours window (outside defer
-// mode in some PoE2 1.0 windows, live 2026-12-16: only the hourglass is shown, wearing a
-// padlock). A visible search never sees it, so the window is taken from the remembered panel or
-// the hourglass found by its name, and the button is looked for there with hidden elements
-// included. Found: BottomMode::Hidden (defer mode off), which the click sequence answers by
-// switching defer mode on, as for Offer Tribute.
+// Host 365+: the bottom button the game hides inside the shown Favours window (BottomMode::Hidden).
+// A visible-only search never sees it, so the window is taken from the remembered panel or from the
+// hourglass found by its name, and searched with hidden elements included.
 bool RitualScanner::LocateHidden(const RitualWindow& w, ScanSnapshot& s, bool allowFull) {
     if (!m_ctx->Ui.HasFindElements()) return false;
     uintptr_t window = m_cached.panel && VisibleChain(m_ctx, m_cached.panel) ? m_cached.panel : 0;
@@ -569,7 +565,7 @@ bool RitualScanner::LocateHidden(const RitualWindow& w, ScanSnapshot& s, bool al
     return false;
 }
 
-// Host 365+: the hourglass by the game's control name (kDeferToggleName) in the Favours window.
+// Host 365+: the hourglass by its control name (kDeferToggleName) in the Favours window.
 bool RitualScanner::FindToggleByName(uintptr_t window, const RitualWindow& w, ScanSnapshot& s) {
     if (!window || !m_ctx->Ui.HasFindElements()) return false;
     const std::vector<uintptr_t> found = m_ctx->Ui.FindElements(
@@ -616,8 +612,8 @@ void RitualScanner::Locate(const RitualWindow& w, ScanSnapshot& s, bool allowFul
     std::vector<UiCandidate> cands;
 
     // 1. The bottom button: by its control name when the host can search by it; else by its
-    //    text, inside the remembered panel when there is one, else the whole UI tree (once per
-    //    opening of the window, then the panel is remembered).
+    //    text, inside the remembered panel when there is one, else (allowFull) in the whole UI
+    //    tree, and the panel it was in is remembered.
     const bool panelOk = m_cached.panel && VisibleChain(m_ctx, m_cached.panel);
     if (!panelOk) m_cached.panel = 0;
     auto findBottom = [&](uintptr_t root, int budget) {
@@ -701,8 +697,8 @@ std::string RitualScanner::EnglishNameOf(const PluginSDK::InventoryItem& item, c
 // The snapshot's Rarity is always 0 and its UniqueName is no proof: an identified rare has one too
 // (its random two-word name).
 bool RitualScanner::IsNamedUnique(const PluginSDK::InventoryItem& item, const std::string& englishName) const {
-    // Without a name of its own it could only take its base's price, which is the dearest unique's
-    // on that base: a guess no tribute is spent on.
+    // Without a name of its own it could only take its base's price, which is some unique's on that
+    // base: a guess no tribute is spent on.
     if (item.UniqueName.empty()) return false;
     // The host names a unique by its own name and any other item by its base type.
     if (!englishName.empty()) return NameKey(englishName) == NameKey(item.UniqueName);
@@ -786,8 +782,8 @@ void RitualScanner::WriteDumpNow(const std::filesystem::path& file) {
                 s += line;
             }
         }
-        // A bottom button the game hides (outside defer mode in some 1.0 windows) is not in the
-        // visible search above: the hourglass's window, hidden elements included.
+        // A bottom button the game hides (BottomMode::Hidden) is not in the visible search above:
+        // the hourglass's window, hidden elements included.
         for (const uintptr_t toggle : m_ctx->Ui.FindElements(0, kDeferToggleName, PluginSDK::UiMatchKind::ControlName,
                                                              kNameTreeDepth, true, kNameMatches)) {
             const uintptr_t window = m_ctx->Ui.Read(toggle).ParentAddress;

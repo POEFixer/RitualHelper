@@ -130,9 +130,8 @@ void RitualHelperPlugin::DrawDeferButton(const ScanSnapshot& snap, int64_t nowMs
     }
     look.label = label.c_str();
 
-    // Where it lives: left of the hourglass (the one found, else where the game draws it), never
-    // over it or the reroll button: a click on the button can reach the game too, and a click on
-    // the hourglass switches defer mode. A label wider than the room there is drawn smaller.
+    // Left of the hourglass and never over a game button (PlaceDeferButton says why). A label wider
+    // than the room there is drawn smaller.
     ButtonArt::Metrics metrics = ButtonArt::MakeMetrics(fs, snap.window.cellSize);
     ImVec2 wanted = ButtonArt::Measure(metrics, look);
     const float gap = Snap(metrics.text * 0.5f);
@@ -167,9 +166,11 @@ void RitualHelperPlugin::DrawDeferButton(const ScanSnapshot& snap, int64_t nowMs
         const char* icon = ICON_FA_CIRCLE_INFO;
         ImU32 colour = kTextMain;
         if (m_notice.key.rfind("status_", 0) == 0) {  // how the last run ended
-            const bool done = m_sequence.Outcome() == SequenceOutcome::Done;
-            icon = done ? ICON_FA_CIRCLE_CHECK : ICON_FA_CIRCLE_XMARK;
-            colour = done ? kTextGood : kTextBad;
+            const SequenceOutcome end = m_sequence.Outcome();
+            icon = end == SequenceOutcome::Done      ? ICON_FA_CIRCLE_CHECK
+                   : end == SequenceOutcome::Partial ? ICON_FA_TRIANGLE_EXCLAMATION
+                                                     : ICON_FA_CIRCLE_XMARK;
+            colour = end == SequenceOutcome::Done ? kTextGood : end == SequenceOutcome::Partial ? kTextWarn : kTextBad;
         } else if (m_notice.key != "notice_nothing") {
             icon = ICON_FA_TRIANGLE_EXCLAMATION;
             colour = kTextWarn;
@@ -267,7 +268,6 @@ void RitualHelperPlugin::DrawScanStatusLine(const ScanSnapshot& snap) {
                        : !snap.bottomText.empty()          ? snap.bottomText.c_str()
                        : snap.bottom == BottomMode::DeferItem ? "Defer Item"
                                                               : "Offer Tribute";
-    // The plugin's name, then one text per value; the separators are code.
     std::string line = std::string(kPluginName) + ": ";
     if (snap.windowOpen) {
         line += I18n::TrF("scanline_rewards", { { "rewards", std::to_string(snap.window.rewards.size()) },

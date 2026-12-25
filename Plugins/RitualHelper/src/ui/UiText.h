@@ -36,7 +36,7 @@ inline std::string Num(_In_z_ _Printf_format_string_ const char* format, ...) {
     return buf;
 }
 
-// SliderFormat (a slider's printf format from a "{value} ms" text) lives in game/Text.h.
+
 
 // At most `maxChars` characters of the UTF-8 `text`, cut by characters, never bytes (a typed
 // name may be Russian or Thai).

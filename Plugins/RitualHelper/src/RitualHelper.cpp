@@ -28,7 +28,7 @@
 POEFIXER_PLUGIN_INFO(
     "RitualHelper",
     "Ritual Helper",
-    "1.6.8",
+    "1.6.9",
     "Omer Faruk ARPA, POEFixer",
     "Highlights the Ritual rewards you want in the Favours window, shows their prices and defers them all with one click or a hotkey.")
 
@@ -88,11 +88,11 @@ void RitualHelperPlugin::OnEnable(bool) {
         const LoadResult r = m_settings.Load(DirectoryPath());
         m_loaded = true;
         if (r == LoadResult::Unreadable)
-            ctx()->Log.Warn("Ritual Helper: config/settings.json could not be read; defaults are used and the file is "
-                            "left alone until you change a setting (a copy was kept as settings.json.corrupt if possible).");
+            ctx()->Log.Warn("Ritual Helper: config/settings.json could not be read (another program may hold it); defaults "
+                            "are used and the file is not overwritten. It is read again every second, and its settings "
+                            "replace what is changed until then.");
         else if (r == LoadResult::Unparsable)
-            ctx()->Log.Warn("Ritual Helper: config/settings.json is damaged; defaults are used and the file is left "
-                            "alone until you change a setting (a copy was kept as settings.json.corrupt).");
+            WarnDamagedSettings();
     }
     m_prices.Clear();
     m_matches.clear();
@@ -104,22 +104,50 @@ void RitualHelperPlugin::OnEnable(bool) {
 }
 
 void RitualHelperPlugin::OnDisable() {
-    m_sequence.Cancel(NowMs(), m_input, Loc::Key("status_disabled"));
+    if (m_sequence.IsRunning()) {
+        m_sequence.Cancel(m_input);
+        ctx()->Log.Info("[Ritual Helper] Stopped: plugin disabled");
+    }
     m_scanner.Stop();
+    m_scanner.SetActive(false);
     SetCapture(false);
     m_matches.clear();
     SaveSettings();
     ctx()->Log.Info("Ritual Helper disabled");
 }
 
+void RitualHelperPlugin::WarnDamagedSettings() {
+    ctx()->Log.Warn("Ritual Helper: config/settings.json is damaged; defaults are used and the file is left "
+                    "alone until you change a setting (a copy was kept as settings.json.corrupt).");
+}
+
+// A settings file that was held by another program at the start (a backup, an antivirus scan).
+void RitualHelperPlugin::RetryUnreadSettings() {
+    const LoadResult r = m_settings.ReadAgain(DirectoryPath());
+    if (r == LoadResult::Unparsable) WarnDamagedSettings();
+    if (r != LoadResult::Loaded) return;
+    m_dirty = false;
+    RulesChanged();
+    ctx()->Log.Info("Ritual Helper: config/settings.json could be read now; its settings are in use");
+}
+
 void RitualHelperPlugin::SaveSettings() {
     if (!m_loaded) return;
-    if (!m_settings.Save(DirectoryPath())) ctx()->Log.Warn("Ritual Helper: could not save config/settings.json");
+    if (m_settings.FileUnread()) RetryUnreadSettings();
+    if (!m_settings.MayWrite()) return;   // m_dirty stays: tried again with the next read
+    const bool unread = m_settings.FileUnread();
+    const bool saved = m_settings.Save(DirectoryPath());
+    if (!saved && m_settings.FileUnread()) return;   // it cannot be moved aside either
+    if (!saved) ctx()->Log.Warn("Ritual Helper: could not save config/settings.json");
+    else if (unread && !m_settings.FileUnread())
+        ctx()->Log.Warn("Ritual Helper: config/settings.json still cannot be read; it is kept as "
+                        "settings.json.unreadable, and what was changed is saved in a new file");
     m_dirty = false;
 }
 
+// Every frame: a changed setting, and a settings file that could not be read yet.
 void RitualHelperPlugin::SaveIfDue(int64_t nowMs) {
-    if (!m_dirty || nowMs < m_nextSaveMs) return;
+    if ((!m_dirty && !m_settings.FileUnread()) || nowMs < m_nextSaveMs) return;
     m_nextSaveMs = nowMs + 1000;  // a slider drag writes at most once a second
     SaveSettings();
 }
@@ -185,7 +213,8 @@ void RitualHelperPlugin::TickSequence(int64_t nowMs) {
         v.buttonPollSeq = snap->buttonPollSeq;
         v.buttonPolledMs = snap->buttonPolledMs;
         v.windowReadMs = snap->windowReadMs;
-        v.planIntact = PlanStillHolds(m_plan, snap->window);
+        v.planHeld = CountHeld(m_plan, snap->window);
+        v.planIntact = v.planHeld == m_plan.size();
         v.bottom = snap->bottom;
         v.bottomRect = snap->bottomRect;
     }
@@ -194,36 +223,29 @@ void RitualHelperPlugin::TickSequence(int64_t nowMs) {
         m_scanner.SetFastPoll(false);
         m_scanner.RequestScanNow();
         m_notice = m_sequence.Status();
-        m_noticeUntil = nowMs + 4000;
-        ctx()->Log.Info(("[Ritual Helper] " + EnglishText(m_notice)).c_str());
+        const std::string text = EnglishText(m_notice);
+        m_noticeUntil = nowMs + (text.size() > 80 ? 8000 : 4000);  // time to read it
+        ctx()->Log.Info(("[Ritual Helper] " + text).c_str());
     }
 }
 
 // `snap` is the snapshot the button was drawn from: m_matches index ITS rewards. The
 // scanner may have published a newer window since (a reroll, a reward bought), whose
 // reward list the same indices would misname, so a newer snapshot is never used here.
-void RitualHelperPlugin::StartDefer(const ScanSnapshot& snapRef, int64_t nowMs) {
+// DrawDeferButton offers the button only with rewards to defer and the game's buttons recognised.
+void RitualHelperPlugin::StartDefer(const ScanSnapshot& snap, int64_t nowMs) {
     if (m_sequence.IsRunning() || nowMs - m_lastStartMs < 400) return;
-    if (snapRef.seq != m_matchSnapSeq) return;  // matches belong to another snapshot: the next click starts
+    if (snap.seq != m_matchSnapSeq) return;  // matches belong to another snapshot: the next click starts
     m_lastStartMs = nowMs;
-    const ScanSnapshot* snap = &snapRef;
-    if (!snap->windowOpen || m_matches.empty()) return;
 
-    // Rows top to bottom, left to right: the cursor sweeps the grid once.
-    std::vector<const DeferMatch*> order;
-    for (const auto& m : m_matches)
-        if (m.reward < snap->window.rewards.size()) order.push_back(&m);
-    std::sort(order.begin(), order.end(), [&](const DeferMatch* a, const DeferMatch* b) {
-        const auto& ra = snap->window.rewards[a->reward];
-        const auto& rb = snap->window.rewards[b->reward];
-        return ra.slotY != rb.slotY ? ra.slotY < rb.slotY : ra.slotX < rb.slotX;
-    });
+    std::vector<DeferMatch> order = m_matches;
+    SortForDefer(order, snap.window);
 
     if (m_settings.dryRun) {
         std::string names;
-        for (const DeferMatch* m : order) {
+        for (const DeferMatch& m : order) {
             if (!names.empty()) names += ", ";
-            names += IdentityName(snap->window.rewards[m->reward]);  // the log stays English
+            names += IdentityName(snap.window.rewards[m.reward]);  // the log stays English
         }
         ctx()->Log.Info(("[Ritual Helper] Dry run - would defer: " + names).c_str());
         m_dryFlashUntil = nowMs + 3000;
@@ -233,33 +255,18 @@ void RitualHelperPlugin::StartDefer(const ScanSnapshot& snapRef, int64_t nowMs) 
         m_noticeUntil = nowMs + 4000;
         return;
     }
-    if (!snap->bottomFound) {
-        m_notice = Loc::Key("notice_buttons_unknown");
-        m_noticeUntil = nowMs + 4000;
-        return;
-    }
-    // Without the hourglass only a defer mode switched on by hand can be used; the sequence
-    // reads the button again after this press either way (DeferSequence, Phase::Decide).
-    const bool already = snap->bottom == BottomMode::DeferItem;
-    if (!already && !snap->toggleFound) {
-        // The button's word is a key: the notice is worded when drawn (it may outlive a
-        // language switch).
-        m_notice = LocText(Loc::Key("notice_no_hourglass"), {}, { { "button", Loc::Key("button_defer") } });
-        m_noticeUntil = nowMs + 5000;
-        return;
-    }
 
     std::vector<ScreenRect> rects;
     rects.reserve(order.size());
     m_plan.clear();
-    for (const DeferMatch* m : order) {
-        rects.push_back(snap->window.rewards[m->reward].rect);
-        m_plan.push_back(PlanOf(snap->window.rewards[m->reward]));
+    for (const DeferMatch& m : order) {
+        rects.push_back(snap.window.rewards[m.reward].rect);
+        m_plan.push_back(PlanOf(snap.window.rewards[m.reward]));
     }
     m_input.SetGameWindow(ctx()->Game.GetGameWindow());
-    m_scanner.SetFastPoll(true);
     m_notice = {};
-    m_sequence.Start(nowMs, snap->toggleFound, snap->toggleRect, std::move(rects), m_settings.clickPauseMs, m_input);
+    m_sequence.Start(nowMs, snap.toggleFound, snap.toggleRect, std::move(rects), m_settings.clickPauseMs, m_input);
+    if (m_sequence.IsRunning()) m_scanner.SetFastPoll(true);
 }
 
 void RitualHelperPlugin::DrawUI() {

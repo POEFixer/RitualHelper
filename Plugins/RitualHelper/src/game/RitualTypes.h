@@ -21,7 +21,9 @@ struct ScreenRect {
 
 // One reward in the Favours window.
 struct RitualReward {
-    std::string name;      // the item's own name (a unique's, an identified rare's), else the base type (localized, UTF-8)
+    // A unique's or an identified rare's own name (English in every game language: the host reads
+    // the game's internal name), else the base type (localized). UTF-8.
+    std::string name;
     // The English name the host prices the item by (LookupPriceByItem, desktop 371+): the item
     // list and prices match by it in every game language. Empty on an older host or when the
     // host could not name it: `name` is used then.
@@ -79,11 +81,9 @@ struct RitualWindow {
     float GridH() const { return static_cast<float>(boxesY) * cellSize; }
 };
 
-// What the button under the reward grid currently says. Hidden: the game hides it inside the
-// shown Favours window, which it does outside defer mode in some windows (PoE2 1.0, live
-// 2026-12-16: only the hourglass is shown, wearing a padlock; the button comes back as "Defer
-// Item" once defer mode is on). Hidden is defer mode off, like OfferTribute, never a place to
-// click.
+// What the button under the reward grid currently says. Hidden: outside defer mode some PoE2 1.0
+// Favours windows show only the hourglass, wearing a padlock, and hide the button until defer mode
+// is on (live 2026-12-16). It means defer mode off, like OfferTribute, and is no place to click.
 enum class BottomMode { None, OfferTribute, DeferItem, Hidden };
 
 // A visible game UI element seen by the scanner.

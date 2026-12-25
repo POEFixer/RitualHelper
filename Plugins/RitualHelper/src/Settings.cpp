@@ -23,7 +23,7 @@ namespace {
 
 using json = nlohmann::json;
 
-constexpr int kSettingsVersion = 3;   // 3: prices in Chaos Orbs, the default since 1.6.8 (Exalted before)
+constexpr int kSettingsVersion = 3;   // below 3 the default currency was Exalted, now it is Chaos (Load)
 
 // A tick saved under a name the item list no longer has, because the game renamed the unique
 // ("Kingsguard" is The Biting Gale since Path of Exile 2 1.0): its name now. A name the list has
@@ -66,6 +66,16 @@ void ReadUnit(const json& j, const char* key, ValueUnit& out) {
         if (v == static_cast<int>(unit)) out = unit;
 }
 
+// Renames the file that could not be read to settings.json.unreadable, so a new one replaces nothing. False while it
+// is still there: then nothing may be written.
+bool MoveAside(const std::filesystem::path& file) {
+    std::filesystem::path aside = file;
+    aside += L".unreadable";
+    if (::MoveFileExW(file.c_str(), aside.c_str(), MOVEFILE_REPLACE_EXISTING)) return true;
+    const DWORD error = ::GetLastError();
+    return error == ERROR_FILE_NOT_FOUND || error == ERROR_PATH_NOT_FOUND;
+}
+
 }  // namespace
 
 std::filesystem::path Settings::FilePath(const std::filesystem::path& pluginDir) {
@@ -74,28 +84,29 @@ std::filesystem::path Settings::FilePath(const std::filesystem::path& pluginDir)
 
 LoadResult Settings::Load(const std::filesystem::path& pluginDir) {
     LoadResult result = LoadResult::Missing;
+    m_failedReads = 0;
     try {
         const auto path = FilePath(pluginDir);
+        // The defaults count as already written, so Save() writes nothing until a setting changes.
+        const auto unreadable = [&] {
+            m_failedReads = 1;
+            m_lastWritten = ToText();
+            return LoadResult::Unreadable;
+        };
         std::error_code ec;
         if (!std::filesystem::exists(path, ec)) {
             // Missing is a first start; an error asking (no access) may hide a real file.
-            if (!ec) return result;
-            result = LoadResult::Unreadable;
-            KeepUnusableFile(path);
-            return result;
+            return ec ? unreadable() : result;
         }
         std::ifstream in(path, std::ios::binary);
-        if (!in.is_open()) {
-            result = LoadResult::Unreadable;   // locked by another program, no access
-            KeepUnusableFile(path);
-            return result;
-        }
+        if (!in.is_open()) return unreadable();   // locked by another program, no access
         const std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
         const bool readOk = !in.bad();
         in.close();
-        const json j = readOk ? json::parse(text, nullptr, false) : json(json::value_t::discarded);
-        if (!readOk || j.is_discarded() || !j.is_object()) {
-            result = readOk ? LoadResult::Unparsable : LoadResult::Unreadable;
+        if (!readOk) return unreadable();
+        const json j = json::parse(text, nullptr, false);
+        if (j.is_discarded() || !j.is_object()) {
+            result = LoadResult::Unparsable;
             KeepUnusableFile(path);
             return result;
         }
@@ -114,7 +125,7 @@ LoadResult Settings::Load(const std::filesystem::path& pluginDir) {
         }
         ReadInt(j, "scan_interval_ms", scanIntervalMs, kScanIntervalMinMs, kScanIntervalMaxMs);
 
-        // Before version 3 the default was Exalted, also for a file that names no currency.
+        // A file below version 3 that names no currency means Exalted.
         double version = 0.0;
         const bool exaltedDefault = !ReadNumber(j, "settings_version", version) || version < 3;
         if (exaltedDefault) minValueUnit = priceDisplayUnit = ValueUnit::Exalted;
@@ -146,16 +157,24 @@ LoadResult Settings::Load(const std::filesystem::path& pluginDir) {
                 if (seen.insert(NameKey(s)).second) selectedItems.push_back(std::move(s));
             }
         }
-        // The 1.5.4 keys "enabled", "league" and "price_refresh_minutes" are not read any
-        // more: the plugin switch, the Settings > Prices league and its refresh replace them.
+        // The 1.5.4 keys "enabled", "league" and "price_refresh_minutes" are ignored: the plugin
+        // switch, the Settings > Prices league and its refresh stand for them.
     } catch (...) {
         // Keep whatever was read; defaults for the rest.
     }
     return result;
 }
 
-// The file exists but gave nothing usable: keep a copy for the player and count the
-// defaults as already written, so Save() leaves the file alone until a setting changes.
+LoadResult Settings::ReadAgain(const std::filesystem::path& pluginDir) {
+    Settings again;
+    const LoadResult result = again.Load(pluginDir);
+    if (result == LoadResult::Loaded) *this = std::move(again);
+    else m_failedReads = result == LoadResult::Unreadable ? m_failedReads + 1 : 0;   // gone, or no JSON and copied
+    return result;
+}
+
+// The file is no JSON: keep a copy for the player and count the defaults as already
+// written, so Save() leaves the file alone until a setting changes.
 void Settings::KeepUnusableFile(const std::filesystem::path& path) {
     try {
         std::error_code ec;
@@ -192,20 +211,15 @@ bool Settings::Save(const std::filesystem::path& pluginDir) {
 
         std::error_code ec;
         const auto path = FilePath(pluginDir);
+        if (FileUnread() && (!MayWrite() || !MoveAside(path))) return false;
         std::filesystem::create_directories(path.parent_path(), ec);
         if (!FileIO::AtomicWrite(path, text)) return false;
         m_lastWritten = text;
+        m_failedReads = 0;
         return true;
     } catch (...) {
         return false;
     }
-}
-
-bool Settings::IsSelected(const std::string& name) const {
-    const std::string key = NameKey(name);
-    for (const auto& s : selectedItems)
-        if (NameKey(s) == key) return true;
-    return false;
 }
 
 void Settings::Select(const std::string& name, bool on) {

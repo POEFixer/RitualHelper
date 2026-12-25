@@ -1,6 +1,6 @@
 # Ritual Helper
 
-Current version: 1.6.8
+Current version: 1.6.9
 
 Requires POE2Fixer 364 or newer.
 

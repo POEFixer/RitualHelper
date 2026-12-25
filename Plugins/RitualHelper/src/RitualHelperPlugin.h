@@ -50,8 +50,10 @@ private:
     void ToggleItem(const std::string& name, bool on);
     void MarkDirty() { m_dirty = true; }
     void SaveIfDue(int64_t nowMs);
+    void RetryUnreadSettings();
+    void WarnDamagedSettings();
     PriceInfo PriceFor(const std::string& name);
-    // "1.5 c" / "12 ex" / "1.5 div" in the unit the settings show prices in (drawing thread).
+    // The value in the program language, in the currency ItemValue::ShownIn picks (drawing thread).
     std::string FormatValue(const ItemValue& value) const;
 
     // ui/Overlay.cpp
@@ -90,7 +92,7 @@ private:
     PriceBook m_prices;
     Win32Input m_input;
     DeferSequence m_sequence;
-    // The rewards the running sequence clicks, as they were at the press (PlanStillHolds).
+    // The rewards the running sequence clicks, as they were at the press (CountHeld).
     std::vector<PlannedClick> m_plan;
 
     // Matches for the latest snapshot, recomputed only when something they depend on changes.
@@ -115,6 +117,7 @@ private:
     int m_refusedKey = 0;                                 // the key last refused as the hotkey (its name is shown)
     std::string m_search;
     std::vector<std::string> m_catalogKeys;               // NameKey per catalog entry
+    std::unordered_set<std::string> m_uniqueKeys;         // those of the uniques
     std::array<int, kCategoryCount> m_ticked{};
     uint64_t m_tickedRev = 0;
 };

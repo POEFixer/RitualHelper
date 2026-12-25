@@ -48,7 +48,7 @@ inline bool IsUniqueSection(Category c) {
 // True for the price service's unique-item category ids (the poe2scout vocabulary it
 // uses for both of its sources). A price found under one of these belongs to a
 // unique: a non-unique reward that only shares a word or a base type with it must
-// not take that price (the service aliases each base type to its priciest unique).
+// not take it (the service answers a base type with the price of a unique on that base).
 inline bool IsUniquePriceCategory(const char* category) {
     if (!category || !*category) return false;
     static const char* const kIds[] = {"accessory", "armour", "flask", "jewel", "map", "weapon", "sanctum"};

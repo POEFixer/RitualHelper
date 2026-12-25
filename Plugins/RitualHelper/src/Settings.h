@@ -34,7 +34,7 @@ struct Settings {
     int   scanIntervalMs = 400;    // how often the open Favours window is re-read
 
     // What to defer
-    std::vector<std::string> selectedItems;  // display names as the player ticked them
+    std::vector<std::string> selectedItems;  // the item list's English names, or names as typed
     double minValue = 0.0;         // 0 = value rule off
     ValueUnit minValueUnit = kDefaultValueUnit;
     ValueUnit priceDisplayUnit = kDefaultValueUnit;
@@ -50,15 +50,23 @@ struct Settings {
     static std::filesystem::path FilePath(const std::filesystem::path& pluginDir);
 
     // Reads the file (the 1.5.4 format included). A missing or broken file leaves
-    // the defaults; nothing here throws. A file that exists but cannot be read or
-    // parsed is copied to settings.json.corrupt (when it can be copied) and is not
-    // overwritten by Save() until a setting differs from the defaults.
+    // the defaults; nothing here throws. One that is no JSON is copied to
+    // settings.json.corrupt and not overwritten by Save() until a setting differs from
+    // the defaults. One that could not be read stays the player's (FileUnread).
     LoadResult Load(const std::filesystem::path& pluginDir);
+
+    // Load() found a file it could not read: another program holds it, and it may be fine. The plugin reads it
+    // again every second (ReadAgain) and saves nothing meanwhile (MayWrite); only after kReadsBeforeAside failed
+    // reads may a change take its place, and Save() then renames it to settings.json.unreadable first.
+    static constexpr int kReadsBeforeAside = 5;
+    bool FileUnread() const { return m_failedReads > 0; }
+    bool MayWrite() const { return m_failedReads == 0 || m_failedReads >= kReadsBeforeAside; }
+    // Loaded: the file's settings replace these, a change made on the defaults meanwhile included.
+    LoadResult ReadAgain(const std::filesystem::path& pluginDir);
 
     // Writes the file atomically, only when its content changed. False on a write failure.
     bool Save(const std::filesystem::path& pluginDir);
 
-    bool IsSelected(const std::string& name) const;
     void Select(const std::string& name, bool on);
     // A reward of the open Favours window by its English name and the name the game shows
     // (equal on an English client or an older host). Ticking stores the English name; unticking
@@ -70,6 +78,7 @@ private:
     void KeepUnusableFile(const std::filesystem::path& path);
 
     std::string m_lastWritten;
+    int m_failedReads = 0;   // in a row, of a file that is there
 };
 
 }  // namespace RitualHelper

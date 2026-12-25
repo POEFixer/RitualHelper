@@ -7,6 +7,7 @@
 #include "Text.h"
 #include "ValueUnit.h"
 
+#include <algorithm>
 #include <string>
 #include <string_view>
 #include <unordered_set>
@@ -38,13 +39,12 @@ struct DeferMatch {
     ItemValue total;            // the whole stack
 };
 
-// The base item of an unrevealed reward ("Hidden Item"; F13): the same path in every game
-// language.
+// The base item of an unrevealed reward ("Hidden Item"): the same path in every game language.
 inline constexpr std::string_view kHiddenItemPathPrefix = "Metadata/Items/MicrotransactionCurrency/HiddenItem";
 
 // Unrevealed rewards cannot be identified; spending tribute on them blindly is the
-// player's call, so they are never deferred automatically. Known by their path in any game
-// language; the English name stays a fallback for a reward read without one.
+// player's call, so they are never deferred automatically. The English name is the fallback
+// for a reward read without a path.
 inline bool IsHiddenReward(const RitualReward& r) {
     if (r.path.rfind(kHiddenItemPathPrefix, 0) == 0) return true;
     return r.name.empty() || r.name == "Hidden Item";
@@ -58,11 +58,19 @@ inline bool IsRewardTicked(const RitualReward& r, const std::unordered_set<std::
     return !r.englishName.empty() && keys.count(NameKey(r.name)) != 0;
 }
 
-// A price usable for this reward: a unique-item price only for a unique reward (the
-// price service also files base types under their priciest unique).
+// A price usable for this reward: a unique-item price only for a unique reward (the price
+// service answers a base type with the price of a unique on that base).
 inline PriceInfo UsablePrice(const RitualReward& r, const PriceInfo& p) {
     if (!p.found) return {};
     if (p.uniqueCategory && !r.unique) return {};
+    return p;
+}
+
+// The same for a name alone, a tick in the item list: a unique-item price only for a name the list
+// has under a unique section (`uniqueKeys`: their NameKey()s).
+inline PriceInfo UsablePrice(const std::string& name, const std::unordered_set<std::string>& uniqueKeys, const PriceInfo& p) {
+    if (!p.found) return {};
+    if (p.uniqueCategory && uniqueKeys.count(NameKey(name)) == 0) return {};
     return p;
 }
 
@@ -75,8 +83,6 @@ std::vector<DeferMatch> MatchDeferItems(const RitualWindow& win, const DeferRule
 
         DeferMatch m;
         m.reward = i;
-        // The item list holds English names: match and price by the English identity name (a
-        // tick under the game's own name counts too).
         const std::string& identity = IdentityName(r);
         m.selected = rules.selectedKeys && IsRewardTicked(r, *rules.selectedKeys);
 
@@ -93,6 +99,20 @@ std::vector<DeferMatch> MatchDeferItems(const RitualWindow& win, const DeferRule
         if (m.selected || m.byValue) out.push_back(m);
     }
     return out;
+}
+
+// The order a run selects the rewards in. The game takes each reward's fee from the Tribute as it is
+// selected and refuses the ones the rest does not cover, so the most valuable come first: ticked ones
+// without a price (nothing else says what they are worth), then by the price of the stack; equal ones
+// as they lie in the grid, row by row.
+inline void SortForDefer(std::vector<DeferMatch>& matches, const RitualWindow& win) {
+    std::sort(matches.begin(), matches.end(), [&](const DeferMatch& a, const DeferMatch& b) {
+        if (a.priced != b.priced) return !a.priced;
+        if (a.total.chaos != b.total.chaos) return a.total.chaos > b.total.chaos;
+        const RitualReward& ra = win.rewards[a.reward];
+        const RitualReward& rb = win.rewards[b.reward];
+        return ra.slotY != rb.slotY ? ra.slotY < rb.slotY : ra.slotX < rb.slotX;
+    });
 }
 
 }  // namespace RitualHelper

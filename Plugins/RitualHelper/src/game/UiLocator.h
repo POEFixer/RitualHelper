@@ -14,9 +14,9 @@
 
 namespace RitualHelper {
 
-// The game's own names for the Favours window's two buttons (each element's control name, the
-// same in every client language). A host that searches the UI by name (POEFixer 365 and later)
-// finds them by these; the text and geometry rules below remain for an older host.
+// The control names of the Favours window's two buttons, the same in every client language. A host
+// that can search the UI by name (POEFixer 365 and later) finds them by these; the text and geometry
+// rules below are the fallback, and all an older host has.
 inline constexpr const char* kBottomButtonName = "tribute_button";
 inline constexpr const char* kDeferToggleName = "layby_pay_button";
 
@@ -67,16 +67,12 @@ inline ScreenRect PlaceDeferButton(const RitualWindow& w, bool toggleFound, cons
     return {right - fit, t.CenterY() - height * 0.5f, fit, height};
 }
 
-// The button under the reward grid reads "Offer Tribute" normally and "Defer Item" while
-// defer mode is on, in the client's language. "Defer Item" is recognised by its text: the
-// game's own RitualRewardWindowPrepayButton text in the game language (`deferText`, from the
-// host's GameString on desktop 371+) or the English words. "Offer Tribute" is in no balance
-// table (F13): the English words name it here, and on a client whose defer text is known
-// PickBottomButton / ClassifyPlacedBottomText take another text on the button's place for
-// it. Such a pick by place is provisional (BottomPick::byPlace, PlanButtonSearch): the
-// scanner keeps looking until a text it recognises names the button. Without either the
-// click sequence never starts (rewards are only ever clicked while the button reads Defer
-// Item).
+// The button under the reward grid reads "Offer Tribute" normally and "Defer Item" while defer
+// mode is on, in the client's language. "Defer Item" is recognised by the game's own text
+// (`deferText`: GameString RitualRewardWindowPrepayButton, desktop 371+) or by the English words.
+// The host does not provide the "Offer Tribute" text (ClientStrings TributeButtonText): the English
+// words name it here, and when the defer text is known PickBottomButton / ClassifyPlacedBottomText
+// take another text on the button's place for it.
 inline BottomMode ClassifyBottomText(const std::string& text, const std::string& deferText = {}) {
     if (!deferText.empty() && ContainsCI(text, deferText)) return BottomMode::DeferItem;
     if (ContainsCI(text, "defer item")) return BottomMode::DeferItem;
@@ -104,7 +100,7 @@ inline BottomMode ClassifyPlacedBottomText(const std::string& text, const std::s
 
 // The label of a button: its own text, else the first text among its children. PoE2 1.0's
 // tribute_button holds no text itself; its child label reads "Offer Tribute to the King" or
-// "Defer Item" (live 2026-12-16), so the button found by its name is read through that label.
+// "Defer Item" (live 2026-12-16).
 inline std::string ButtonLabel(std::string own, const std::vector<std::string>& children) {
     if (!own.empty()) return own;
     for (const std::string& t : children)
@@ -127,9 +123,8 @@ inline bool ButtonShaped(const ScreenRect& r, const RitualWindow& w) {
     return r.w >= 1.5f * w.cellSize && r.w >= r.h;
 }
 
-// Geometry is judged relative to the grid's cell size so it holds at every resolution
-// and UI scale; the original fixed pixel windows (tuned at one resolution) are kept as
-// an alternative so nothing that matched before stops matching.
+// Geometry is judged relative to the grid's cell size so it holds at every resolution and UI
+// scale; the fixed pixel ranges (`legacy`, tuned at one resolution) are accepted as well.
 inline bool BottomButtonPlausible(const ScreenRect& r, const RitualWindow& w) {
     const float c = w.cellSize;
     const float gridBottom = w.gridY + w.GridH();
@@ -172,10 +167,10 @@ struct BottomPick {
     bool byPlace = false;
 };
 
-// The texted element under the grid closest to its bottom edge: a recognised text first;
-// only when none is recognised and the defer text is known, another text there that can be
-// a label (Offer Tribute in the client's language, F13), a button-shaped one before a
-// closer one that is not. That last pick is by place only (byPlace).
+// The texted element under the grid closest to its bottom edge: a recognised text first; only
+// when none is recognised and the defer text is known, another text there that can be a label
+// (Offer Tribute in the client's language), a button-shaped one before a closer one that is not.
+// That last pick is by place only (byPlace).
 inline BottomPick PickBottomButton(const std::vector<UiCandidate>& all, const RitualWindow& w,
                                    const std::string& deferText = {}) {
     const float gridBottom = w.gridY + w.GridH();

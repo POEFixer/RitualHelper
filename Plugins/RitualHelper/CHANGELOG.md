@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.6.9
+
+- DEFER pressed again after an interrupted run, or with rewards already selected by hand, no longer takes the selected rewards out again.
+- DEFER says what the game really deferred, and why some rewards were not: not enough Tribute, the limit of deferred items, or an item too cheap to defer again.
+- With too little Tribute the most valuable rewards are deferred first, no longer those in the top rows.
+- The Ticked list no longer shows a unique's price for a base type such as Heavy Belt.
+- A settings file that another program holds for a moment is no longer replaced by the defaults.
+
 ## 1.6.8
 
 - New: Chaos Orbs under Defer by value, both for the Minimum value and for Show prices in. Chaos is now the default.

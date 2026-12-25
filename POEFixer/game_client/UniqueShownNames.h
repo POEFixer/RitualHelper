@@ -1,9 +1,9 @@
 #pragma once
-// UniqueShownNames.h - the English name the game shows for a unique whose internal name is another
-// one. Words.dat keeps both for every unique: `Text` (internal, English in every game language, the
-// one GameData::ModHelper::ReadUniqueName reads) and `Text2` (shown, translated). The prices know
-// the English shown name, and the two differ for a few uniques ("Sekhema's Resolve Cold" is
-// Eshtera's Path), so without this no plugin finds their price once they are identified.
+// The English name the game shows for a unique whose internal name is another one. Words.dat keeps both
+// for every unique: `Text` (internal, English in every game language, the one
+// GameData::ModHelper::ReadUniqueName reads) and `Text2` (shown, translated). The prices know the English
+// shown name, and the two differ for a few uniques ("Sekhema's Resolve Cold" is Eshtera's Path), so without
+// this no plugin finds their price once they are identified.
 // Rows: tools/gen_unique_shown_names.py (--check after a game patch).
 // Gate: tools/inventory_reader_test (TestUniqueShownNames).
 

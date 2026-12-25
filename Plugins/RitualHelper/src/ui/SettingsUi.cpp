@@ -1,8 +1,8 @@
 // Ritual Helper - the plugin's settings tab, drawn with the plugin UI kit (PluginUi.h):
 // one padded card per topic, a measured label column per card, wrapped tooltips,
 // dependent controls dimmed, diagnostics in one collapsed card at the bottom.
-// Every text a user reads is a key of lang/en.json (ui/UiText.h); the reward names in the
-// lists are the game's own and stay as the catalog spells them.
+// Every text a user reads is a key of lang/en.json (ui/UiText.h), but reward names are never
+// translated: the lists show the catalog's English ones, the open window's rewards the game's.
 // Copyright (C) Omer Faruk ARPA and POEFixer contributors. Licensed under GPL-3.0 (see LICENSE).
 #include "../RitualHelperPlugin.h"
 #include "../data/ItemCatalog.h"
@@ -15,6 +15,7 @@
 #include <chrono>
 #include <iterator>
 #include <string>
+#include <unordered_set>
 #include <vector>
 
 namespace RitualHelper {
@@ -51,7 +52,7 @@ bool UnitCombo(const char* id, ValueUnit& unit) {
     return true;
 }
 
-// Height of a scrolling list showing up to `rows` rows.
+// Height of a scrolling list of `rows` rows that shows at most `maxRows` of them at once.
 float ListHeight(size_t rows, size_t maxRows) {
     const size_t shown = std::max<size_t>(1, std::min(rows, maxRows));
     const ImGuiStyle& st = ImGui::GetStyle();
@@ -124,7 +125,10 @@ void RitualHelperPlugin::EnsureCatalogKeys() {
     if (m_catalogKeys.size() == kItemCatalogCount) return;
     m_catalogKeys.clear();
     m_catalogKeys.reserve(kItemCatalogCount);
-    for (size_t i = 0; i < kItemCatalogCount; ++i) m_catalogKeys.push_back(NameKey(kItemCatalog[i].name));
+    for (const CatalogEntry& entry : kItemCatalog) {
+        m_catalogKeys.push_back(NameKey(entry.name));
+        if (IsUniqueSection(entry.category)) m_uniqueKeys.insert(m_catalogKeys.back());
+    }
 }
 
 void RitualHelperPlugin::RecountTicked() {
@@ -305,7 +309,7 @@ void RitualHelperPlugin::DrawSectionClicking() {
                 s.deferKey = key;
                 changed = true;
             }
-        } else if (Ui::IsCapturingHotkey()) {
+        } else if (Ui::IsWaitingForKey()) {
             m_refusedKey = 0;  // another key is being picked
         }
         if (m_refusedKey != 0) {
@@ -428,7 +432,7 @@ void RitualHelperPlugin::DrawSelectedList() {
                 ImGui::TextUnformatted(name.c_str());
                 if (clipped) Ui::Tip(name.c_str());
                 ImGui::TableNextColumn();
-                const PriceInfo p = PriceFor(name);
+                const PriceInfo p = UsablePrice(name, m_uniqueKeys, PriceFor(name));
                 ImGui::AlignTextToFramePadding();
                 if (p.found) {
                     const std::string val = FormatValue(p);
@@ -464,13 +468,11 @@ void RitualHelperPlugin::DrawWindowRewards(const ScanSnapshot& snap) {
         return;
     }
     std::vector<const RitualReward*> unique;
+    std::unordered_set<std::string> seen;
     for (const auto& r : snap.window.rewards) {
         if (IsHiddenReward(r)) continue;
         // One row per item: by its English identity name, which the tick and the price go by.
-        const std::string key = NameKey(IdentityName(r));
-        if (std::none_of(unique.begin(), unique.end(),
-                         [&](const RitualReward* u) { return NameKey(IdentityName(*u)) == key; }))
-            unique.push_back(&r);
+        if (seen.insert(NameKey(IdentityName(r))).second) unique.push_back(&r);
     }
     if (unique.empty()) {
         Ui::Hint(I18n::Tr("items_window_empty"));

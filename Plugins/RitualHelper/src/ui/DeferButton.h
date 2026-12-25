@@ -109,7 +109,7 @@ inline void FillGradient(ImDrawList* dl, ImVec2 p0, ImVec2 p1, ImU32 top, ImU32 
 
 inline ImVec2 Inset(ImVec2 p, float by) { return ImVec2(p.x + by, p.y + by); }
 
-// Shadow, frame and body, the same for the button, the progress and the notices.
+// Shadow, frame and body, the same for the button and the progress.
 inline void DrawPlate(ImDrawList* dl, ImVec2 p0, ImVec2 p1, const Palette& c, float frame, float rounding,
                       bool hovered, bool held) {
     // A soft shadow lifts the plate off the game's own art.
@@ -142,7 +142,7 @@ inline void DrawPlate(ImDrawList* dl, ImVec2 p0, ImVec2 p1, const Palette& c, fl
                           Fade(c.frameTop, 0.32f));
 }
 
-// Text centred on the line by its capital letters, which every label starts with.
+// Outlined text with its left edge at `x`, vertically centred on `centreY`.
 inline void DrawCentred(ImDrawList* dl, float px, float x, float centreY, ImU32 col, const char* text) {
     PluginUi::TextOutlined(dl, nullptr, px, ImVec2(x, centreY - TextSize(px, text).y * 0.5f), col, text);
 }
@@ -222,10 +222,10 @@ inline void Draw(ImDrawList* dl, ImVec2 pos, ImVec2 size, const Metrics& m, cons
     }
 }
 
-// A notice: the same plate, thinner, with an icon and wrapped text in the notice's colour. Its upper
-// right corner stands at `anchor`; returns its lower edge.
-inline float DrawNotice(ImDrawList* dl, ImVec2 anchor, const Metrics& m, const char* icon, const char* text, ImU32 colour,
-                        float maxWidth) {
+// A notice: a thinner plate with an icon and wrapped text in the notice's colour. Its upper right
+// corner stands at `anchor`, moved as far as the screen needs.
+inline void DrawNotice(ImDrawList* dl, ImVec2 anchor, const Metrics& m, const char* icon, const char* text, ImU32 colour,
+                       float maxWidth) {
     const float px = m.minor + 1.f;
     const float padX = std::round(px * 0.75f), padY = std::round(px * 0.5f);
     const ImVec2 is = TextSize(px, icon);
@@ -247,7 +247,6 @@ inline float DrawNotice(ImDrawList* dl, ImVec2 anchor, const Metrics& m, const c
     PluginUi::TextOutlined(dl, nullptr, px, at, colour, icon);
     dl->AddText(font, px, ImVec2(at.x + lead + 1.f, at.y + 1.f), IM_COL32(0, 0, 0, 200), text, nullptr, wrap);
     dl->AddText(font, px, ImVec2(at.x + lead, at.y), colour, text, nullptr, wrap);
-    return p1.y;
 }
 
 }  // namespace RitualHelper::ButtonArt
