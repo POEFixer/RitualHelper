@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.7.0
+
+- Built with the plugin SDK headers of POEFixer 438. Nothing changes in what the plugin does.
+
 ## 1.6.9
 
 - DEFER pressed again after an interrupted run, or with rewards already selected by hand, no longer takes the selected rewards out again.
