@@ -1,6 +1,6 @@
 # Ritual Helper
 
-Current version: 1.7.0
+Current version: 1.7.1
 
 Requires POE2Fixer 364 or newer.
 
@@ -22,6 +22,8 @@ instead of slipping by.
   reached, or when the reward is too cheap to defer again.
 - **Hotkey** - a key or an extra mouse button of your choice does the same, without
   aiming at the button.
+- **By itself, if you want** - with *Defer by itself* on (since 1.7.1, off at first) a run
+  starts without a press when a Favours window opens or is rerolled.
 - **Pick by name** - tick items in a searchable list of currency, omens, essences,
   runes, fragments, gems and all uniques, sorted by price within each category.
 - **Pick by value** - optionally defer any revealed reward worth at least a set
@@ -59,6 +61,15 @@ instead of slipping by.
   set at first; the button shows the key once you set one. Pick a key the game does not
   use (a function key, an extra mouse button). The left and right mouse buttons, Esc,
   Ctrl, Shift, Alt and the Windows keys cannot be used.
+- *Defer by itself* - off at first. A run starts without a press once the rewards of the
+  open window stand still and your mouse rests for a moment; the mouse is used for a few
+  seconds. Once per list of rewards: what the game refused is tried again only after a
+  reroll or in a window you open again later. When it refuses all of them (too little
+  Tribute), its defer mode stays on and a left-click selects a reward instead of buying
+  it: Esc or the hourglass switches it off. When you stop a run, nothing starts by
+  itself until you open the window again. It waits while defer mode is already on (you are
+  selecting by hand), while the overlay menu is open and while POEFixer itself uses the
+  mouse. Another plugin that moves the mouse is not recognised.
 - *Time per click* - how long the cursor rests on each reward around its click
   (120-800 ms). Raise it if rewards are skipped on a slow connection.
 

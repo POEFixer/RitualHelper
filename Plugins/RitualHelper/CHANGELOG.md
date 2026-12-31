@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.7.1
+
+- New: Defer by itself, under Clicking. A run starts without a press when a Favours window opens or is rerolled, once its rewards stand still and your mouse rests for a moment. It is off until you turn it on.
+- It starts once per list of rewards: what the game refused is tried again only after a reroll or in a window you open again later. When you stop a run with the mouse, a right-click or Esc, nothing starts by itself until you open the window again.
+- It never starts while the game's defer mode is already on, so rewards you select by hand stay selected, and not while the overlay menu is open or POEFixer itself uses the mouse.
+- When the game refuses every reward, the message now also says that its defer mode is still on, and that Esc or the hourglass switches it off. Until then a left-click selects a reward instead of buying it.
+
 ## 1.7.0
 
 - Built with the plugin SDK headers of POEFixer 438. Nothing changes in what the plugin does.

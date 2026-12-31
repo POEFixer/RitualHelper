@@ -323,6 +323,7 @@ void RitualHelperPlugin::DrawSectionClicking() {
         changed |= Ui::SliderIntRow(col, timeLabel, "##clickPause", &s.clickPauseMs, kClickPauseMinMs,
                                     kClickPauseMaxMs, ms.c_str(), I18n::Tr("click_time_tip"));
     }
+    changed |= Ui::Check(I18n::Tr("click_auto"), "autoDefer", &s.autoDefer, I18n::Tr("click_auto_tip"));
     ImGui::Spacing();
     Ui::Hint(I18n::Tr("click_hint"));
     Ui::EndCard();

@@ -142,6 +142,7 @@ LoadResult Settings::Load(const std::filesystem::path& pluginDir) {
         double key = 0.0;
         if (ReadNumber(j, "defer_key", key) && key >= 0.0 && key <= 255.0 && IsAllowedHotkey(static_cast<int>(key)))
             deferKey = static_cast<int>(key);
+        ReadBool(j, "auto_defer", autoDefer);
 
         ReadBool(j, "dry_run", dryRun);
         if (!ReadBool(j, "show_scan_status", showScanStatus))
@@ -199,6 +200,7 @@ std::string Settings::ToText() const {
     j["price_display_unit"] = static_cast<int>(priceDisplayUnit);
     j["click_pause_ms"] = clickPauseMs;
     j["defer_key"] = deferKey;
+    j["auto_defer"] = autoDefer;
     j["dry_run"] = dryRun;
     j["show_scan_status"] = showScanStatus;
     return j.dump(2, ' ', false, json::error_handler_t::replace);

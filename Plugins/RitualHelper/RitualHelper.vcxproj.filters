@@ -65,6 +65,9 @@
     <ClInclude Include="src\game\DeferPlanner.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="src\game\AutoDefer.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
     <ClInclude Include="src\game\DeferSequence.h">
       <Filter>Header Files</Filter>
     </ClInclude>

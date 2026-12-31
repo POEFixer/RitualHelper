@@ -28,7 +28,7 @@
 POEFIXER_PLUGIN_INFO(
     "RitualHelper",
     "Ritual Helper",
-    "1.7.0",
+    "1.7.1",
     "Omer Faruk ARPA, POEFixer",
     "Highlights the Ritual rewards you want in the Favours window, shows their prices and defers them all with one click or a hotkey.")
 
@@ -222,9 +222,10 @@ void RitualHelperPlugin::TickSequence(int64_t nowMs) {
     if (!m_sequence.IsRunning()) {
         m_scanner.SetFastPoll(false);
         m_scanner.RequestScanNow();
+        if (m_sequence.Outcome() == SequenceOutcome::Cancelled) m_auto.StoppedByPlayer();
         m_notice = m_sequence.Status();
         const std::string text = EnglishText(m_notice);
-        m_noticeUntil = nowMs + (text.size() > 80 ? 8000 : 4000);  // time to read it
+        m_noticeUntil = nowMs + (text.size() > 160 ? 12000 : text.size() > 80 ? 8000 : 4000);  // time to read it
         ctx()->Log.Info(("[Ritual Helper] " + text).c_str());
     }
 }
@@ -233,10 +234,11 @@ void RitualHelperPlugin::TickSequence(int64_t nowMs) {
 // scanner may have published a newer window since (a reroll, a reward bought), whose
 // reward list the same indices would misname, so a newer snapshot is never used here.
 // DrawDeferButton offers the button only with rewards to defer and the game's buttons recognised.
-void RitualHelperPlugin::StartDefer(const ScanSnapshot& snap, int64_t nowMs) {
-    if (m_sequence.IsRunning() || nowMs - m_lastStartMs < 400) return;
-    if (snap.seq != m_matchSnapSeq) return;  // matches belong to another snapshot: the next click starts
+bool RitualHelperPlugin::StartDefer(const ScanSnapshot& snap, int64_t nowMs) {
+    if (m_sequence.IsRunning() || nowMs - m_lastStartMs < 400) return false;
+    if (snap.seq != m_matchSnapSeq) return false;  // matches belong to another snapshot: the next click starts
     m_lastStartMs = nowMs;
+    m_auto.RunStarted();
 
     std::vector<DeferMatch> order = m_matches;
     SortForDefer(order, snap.window);
@@ -253,7 +255,7 @@ void RitualHelperPlugin::StartDefer(const ScanSnapshot& snap, int64_t nowMs) {
                        ? LocText(Loc::Key("notice_dry_run_one"))
                        : LocText(Loc::Key("notice_dry_run"), { { "count", std::to_string(order.size()) } });
         m_noticeUntil = nowMs + 4000;
-        return;
+        return true;
     }
 
     std::vector<ScreenRect> rects;
@@ -267,6 +269,31 @@ void RitualHelperPlugin::StartDefer(const ScanSnapshot& snap, int64_t nowMs) {
     m_notice = {};
     m_sequence.Start(nowMs, snap.toggleFound, snap.toggleRect, std::move(rects), m_settings.clickPauseMs, m_input);
     if (m_sequence.IsRunning()) m_scanner.SetFastPoll(true);
+    return m_sequence.IsRunning();
+}
+
+bool RitualHelperPlugin::AutoStartDue(const ScanSnapshot& snap, int64_t nowMs) {
+    if (!m_sequence.IsRunning()) m_input.SetGameWindow(ctx()->Game.GetGameWindow());
+    AutoDeferView v;
+    v.enabled = m_settings.autoDefer;
+    v.windowOpen = snap.windowOpen;
+    v.scanSeq = snap.seq;
+    v.scanAgeMs = nowMs - snap.takenMs;
+    v.windowReadMs = snap.windowReadMs;
+    if (snap.windowOpen) {
+        v.window = &snap.window;
+        v.matches = &m_matches;
+    }
+    v.toggleFound = snap.toggleFound;
+    v.bottom = snap.bottom;
+    v.gameInFront = m_input.Front(ctx()->Game.IsForeground()) == FrontWindow::Game;
+    v.menuVisible = ctx()->Game.IsMenuVisible();
+    v.typing = ImGui::GetIO().WantTextInput;
+    v.hostAutomation = ctx()->Game.IsHostAutomationActive();
+    v.keysHeld = Win32Input::HandsBusy();
+    m_input.GetCursor(v.cursorX, v.cursorY);
+    v.running = m_sequence.IsRunning();
+    return m_auto.Update(nowMs, v);
 }
 
 void RitualHelperPlugin::DrawUI() {
@@ -297,11 +324,17 @@ void RitualHelperPlugin::DrawUI() {
     }
     UpdateMatches(*snap);
     if (m_settings.showScanStatus) DrawScanStatusLine(*snap);
+    // Before the overlay: a run started there by a press counts for the list the guard has seen.
+    const bool startByItself = AutoStartDue(*snap, now);
     if (!snap->windowOpen) {
         SetCapture(false);
         return;
     }
     DrawOverlay(*snap, now, hotkey);
+    if (startByItself && !m_sequence.IsRunning()) {
+        SetCapture(false);
+        if (StartDefer(*snap, now)) ctx()->Log.Info("[Ritual Helper] Started by itself");
+    }
 }
 
 }  // namespace RitualHelper

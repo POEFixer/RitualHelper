@@ -106,6 +106,7 @@
     <ClInclude Include="src\Settings.h" />
     <ClInclude Include="src\PriceBook.h" />
     <ClInclude Include="src\data\ItemCatalog.h" />
+    <ClInclude Include="src\game\AutoDefer.h" />
     <ClInclude Include="src\game\Category.h" />
     <ClInclude Include="src\game\DeferPlanner.h" />
     <ClInclude Include="src\game\DeferSequence.h" />

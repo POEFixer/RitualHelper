@@ -80,6 +80,15 @@ public:
     bool RightButtonDown() override { return (::GetAsyncKeyState(VK_RBUTTON) & 0x8000) != 0; }
     bool EscapeDown() override { return (::GetAsyncKeyState(VK_ESCAPE) & 0x8000) != 0; }
 
+    // A mouse button, Esc or a modifier key is held: the player is doing something, and a modifier
+    // would change a run's clicks.
+    static bool HandsBusy() {
+        for (const int vk : {VK_LBUTTON, VK_RBUTTON, VK_MBUTTON, VK_XBUTTON1, VK_XBUTTON2, VK_ESCAPE, VK_SHIFT, VK_CONTROL,
+                             VK_MENU, VK_LWIN, VK_RWIN})
+            if ((::GetAsyncKeyState(vk) & 0x8000) != 0) return true;
+        return false;
+    }
+
 private:
     static void Normalize(int sx, int sy, LONG& nx, LONG& ny) {
         const int vsX = ::GetSystemMetrics(SM_XVIRTUALSCREEN);

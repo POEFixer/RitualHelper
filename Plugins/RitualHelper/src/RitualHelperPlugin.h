@@ -4,6 +4,7 @@
 
 #include "PriceBook.h"
 #include "Settings.h"
+#include "game/AutoDefer.h"
 #include "game/DeferPlanner.h"
 #include "game/DeferSequence.h"
 #include "game/LocText.h"
@@ -44,7 +45,10 @@ private:
     void BindImGui() const;
     void TickSequence(int64_t nowMs);
     void UpdateMatches(const ScanSnapshot& snap);
-    void StartDefer(const ScanSnapshot& snap, int64_t nowMs);
+    // False when no run (or dry run) began.
+    bool StartDefer(const ScanSnapshot& snap, int64_t nowMs);
+    // Whether a run may start without a press now ("Defer by itself").
+    bool AutoStartDue(const ScanSnapshot& snap, int64_t nowMs);
     void RulesChanged();
     void EnsureSelectedKeys();
     void ToggleItem(const std::string& name, bool on);
@@ -94,6 +98,7 @@ private:
     DeferSequence m_sequence;
     // The rewards the running sequence clicks, as they were at the press (CountHeld).
     std::vector<PlannedClick> m_plan;
+    AutoDeferGuard m_auto;
 
     // Matches for the latest snapshot, recomputed only when something they depend on changes.
     std::vector<DeferMatch> m_matches;

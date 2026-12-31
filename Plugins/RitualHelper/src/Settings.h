@@ -42,6 +42,7 @@ struct Settings {
     // Clicking
     int clickPauseMs = 230;        // time per click of the sequence
     int deferKey = 0;              // virtual-key code that does what the DEFER button does, 0 = none
+    bool autoDefer = false;        // a run starts by itself, once per offer list (game/AutoDefer.h)
 
     // Diagnostics
     bool dryRun = false;           // never click; show what would be deferred
